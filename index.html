@@ -731,9 +731,19 @@
     }
 
     function openGoogleMapsForNext() {
-      const next = orderedRoute.find(l => !l.delivered);
-      if (!next) return;
-      const gmapsUrl = `https://www.google.com/maps/dir/?api=1&destination=${next.lat},${next.lng}&travelmode=driving`;
+      const nextIdx = orderedRoute.findIndex(l => !l.delivered);
+      if (nextIdx === -1) return alert('Bạn đã giao xong tất cả các điểm trong tuyến!');
+      const next = orderedRoute[nextIdx];
+
+      // Lấy tọa độ hiện tại của bạn làm điểm xuất phát (origin)
+      let originParam = '';
+      if (driverMarker) {
+        const ll = driverMarker.getLatLng();
+        originParam = `&origin=${ll.lat},${ll.lng}`;
+      }
+
+      // Chỉ dẫn đường TỪ VỊ TRÍ HIỆN TẠI -> DUY NHẤT ĐIỂM TIẾP THEO (#nextIdx + 1)
+      const gmapsUrl = `https://www.google.com/maps/dir/?api=1${originParam}&destination=${next.lat},${next.lng}&travelmode=driving&dir_action=navigate`;
       window.open(gmapsUrl, '_blank');
     }
 
