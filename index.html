@@ -32,12 +32,27 @@
       <p id="statusText" class="text-[11px] text-blue-100 truncate">Đang tải bản đồ...</p>
     </div>
     <div class="flex gap-1.5">
+      <button onclick="openHistory()" class="bg-blue-600 hover:bg-blue-500 px-2.5 py-1.5 rounded-lg text-xs" title="Lịch sử giao hàng">
+        <i class="fa-solid fa-clock-rotate-left"></i>
+      </button>
       <button onclick="openSettings()" class="bg-blue-600 hover:bg-blue-500 px-2.5 py-1.5 rounded-lg text-xs" title="Cài đặt">
         <i class="fa-solid fa-gear"></i>
       </button>
       <button onclick="togglePanel()" class="bg-white text-blue-700 font-bold px-2.5 py-1.5 rounded-lg text-xs shadow whitespace-nowrap">
         Tuyến / DS (<span id="selectedBadge">0</span>/<span id="countBadge">0</span>)
       </button>
+    </div>
+  </div>
+
+  <!-- Thanh trạng thái kéo ghim -->
+  <div id="dragBanner" class="hidden fixed top-14 left-3 right-3 z-30 bg-amber-600 text-white p-3 rounded-xl shadow-lg flex items-center justify-between gap-2">
+    <div class="text-xs leading-tight">
+      <div class="font-bold"><i class="fa-solid fa-up-down-left-right mr-1"></i>Đang chỉnh vị trí ghim</div>
+      <div id="dragTargetName" class="text-[11px] text-amber-100 truncate">Kéo ghim đến đúng trước cửa quán...</div>
+    </div>
+    <div class="flex gap-1.5">
+      <button onclick="cancelDragMode()" class="bg-amber-800 text-white px-2.5 py-1.5 rounded-lg text-xs font-semibold">Hủy</button>
+      <button onclick="saveDraggedPosition()" class="bg-white text-amber-800 px-3 py-1.5 rounded-lg text-xs font-bold shadow">Lưu vị trí</button>
     </div>
   </div>
 
@@ -92,7 +107,7 @@
       <div class="p-3.5 border-b flex items-center justify-between">
         <div>
           <h2 class="font-bold text-gray-800 text-sm">Danh sách theo Khu vực / Phường / Xã</h2>
-          <p class="text-[11px] text-gray-500">Lọc khu vực • bấm ✏️ để sửa hoặc 🗑️ để xóa</p>
+          <p class="text-[11px] text-gray-500">Tuyến đang chọn sẽ tự lưu kể cả khi F5 / tắt máy</p>
         </div>
         <button onclick="togglePanel()" class="text-gray-500 text-2xl px-2 leading-none">&times;</button>
       </div>
@@ -115,16 +130,40 @@
     </div>
   </div>
 
+  <!-- Ngăn kéo Lịch sử giao hàng -->
+  <div id="historyPanel" class="hidden fixed inset-0 z-40 bg-black/40 flex flex-col justify-end">
+    <div class="bg-white rounded-t-2xl max-h-[80vh] flex flex-col shadow-2xl">
+      <div class="p-3.5 border-b flex items-center justify-between">
+        <div>
+          <h2 class="font-bold text-gray-800 text-sm">Lịch sử giao hàng</h2>
+          <p class="text-[11px] text-gray-500">Tổng đã ghi nhận: <span id="historyCount">0</span> đơn</p>
+        </div>
+        <button onclick="closeHistory()" class="text-gray-500 text-2xl px-2 leading-none">&times;</button>
+      </div>
+      <div id="historyList" class="p-3 overflow-y-auto flex-1 space-y-2"></div>
+      <div class="p-3 border-t flex gap-2 bg-gray-50">
+        <button onclick="clearHistory()" class="flex-1 bg-red-50 text-red-600 border border-red-200 font-semibold py-2 rounded-lg text-xs">Xóa lịch sử trên máy</button>
+        <button onclick="closeHistory()" class="flex-1 bg-blue-600 text-white font-semibold py-2 rounded-lg text-xs">Đóng</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Hộp thoại THÊM / SỬA điểm giao hàng -->
   <div id="addModal" class="hidden fixed inset-0 z-40 bg-black/50 flex items-center justify-center p-4">
     <div class="bg-white rounded-2xl w-full max-w-sm p-5 space-y-2.5 shadow-2xl">
-      <h3 id="modalTitle" class="font-bold text-base text-gray-800">Thêm điểm giao hàng</h3>
+      <div class="flex items-center justify-between">
+        <h3 id="modalTitle" class="font-bold text-base text-gray-800">Thêm điểm giao hàng</h3>
+        <span id="gpsAccuracyBadge" class="hidden text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200"></span>
+      </div>
       <input id="inpName" type="text" placeholder="Tên cửa hàng / Khách hàng *" class="w-full border rounded-lg px-3 py-2 text-sm" />
       <input id="inpZone" type="text" list="zoneSuggestions" placeholder="Khu vực / Huyện / Xã * (VD: Vĩnh Bảo)" class="w-full border rounded-lg px-3 py-2 text-sm font-semibold text-blue-700" />
       <datalist id="zoneSuggestions"></datalist>
       <input id="inpPhone" type="text" placeholder="Số điện thoại" class="w-full border rounded-lg px-3 py-2 text-sm" />
       <input id="inpAddress" type="text" placeholder="Địa chỉ chi tiết (số nhà, ngõ...)" class="w-full border rounded-lg px-3 py-2 text-sm" />
       <textarea id="inpNote" rows="2" placeholder="Ghi chú (VD: giao cửa sau, nghỉ trưa...)" class="w-full border rounded-lg px-3 py-2 text-sm"></textarea>
+      <button id="dragFromModalBtn" onclick="startDragFromModal()" class="hidden w-full bg-amber-50 text-amber-700 border border-amber-200 py-2 rounded-lg font-semibold text-xs">
+        <i class="fa-solid fa-up-down-left-right mr-1"></i>Kéo ghim chỉnh vị trí trên bản đồ
+      </button>
       <div class="flex gap-2 pt-2">
         <button id="deleteInModalBtn" onclick="deleteEditingLocation()" class="hidden bg-red-50 text-red-600 border border-red-200 px-3 py-2 rounded-lg font-semibold text-sm">
           <i class="fa-solid fa-trash"></i>
@@ -160,16 +199,86 @@
   </div>
 
   <script>
+    const STATE_KEY = 'shiproute_saved_state_v2';
+    const HISTORY_KEY = 'shiproute_history_v1';
+
     let map, routeLayer, markerGroup, driverMarker, geofenceCircle;
     let supabaseClient = null;
     let locations = [];
     let selectedIds = new Set();
     let orderedRoute = [];
+    let deliveredIds = new Set();
+    let deliveryHistory = JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]');
     let activeZoneFilter = 'Tất cả';
     let watchId = null;
+    let wakeLock = null;
     let pendingCoords = null;
     let editingId = null;
+    let draggingId = null;
+    let draggingMarker = null;
+    let lastRouteSummary = '';
     let geofenceRadius = parseInt(localStorage.getItem('cfg_radius') || '5', 10);
+
+    function saveRouteState() {
+      try {
+        const state = {
+          selectedIds: [...selectedIds],
+          orderedIds: orderedRoute.map(r => r.id),
+          deliveredIds: [...deliveredIds],
+          lastRouteSummary,
+          isDelivering: watchId !== null
+        };
+        localStorage.setItem(STATE_KEY, JSON.stringify(state));
+      } catch (e) {}
+    }
+
+    function restoreRouteState() {
+      try {
+        const raw = localStorage.getItem(STATE_KEY);
+        if (!raw) return;
+        const state = JSON.parse(raw);
+        selectedIds = new Set((state.selectedIds || []).filter(id => locations.some(l => l.id === id)));
+        deliveredIds = new Set((state.deliveredIds || []).filter(id => locations.some(l => l.id === id)));
+        locations.forEach(l => { l.delivered = deliveredIds.has(l.id); });
+
+        orderedRoute = (state.orderedIds || [])
+          .map(id => locations.find(l => l.id === id))
+          .filter(Boolean);
+
+        lastRouteSummary = state.lastRouteSummary || '';
+        if (lastRouteSummary) {
+          document.getElementById('routeSummary').innerText = lastRouteSummary;
+        }
+        if (orderedRoute.length > 0) {
+          drawRoutePolylineOnly();
+        }
+        updateHud();
+        if (state.isDelivering) {
+          startDeliveryTracking();
+        }
+      } catch (e) {}
+    }
+
+    async function requestWakeLock() {
+      if ('wakeLock' in navigator) {
+        try {
+          wakeLock = await navigator.wakeLock.request('screen');
+        } catch (e) {}
+      }
+    }
+
+    function releaseWakeLock() {
+      if (wakeLock) {
+        try { wakeLock.release(); } catch (e) {}
+        wakeLock = null;
+      }
+    }
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && watchId !== null) {
+        requestWakeLock();
+      }
+    });
 
     function initMap() {
       document.getElementById('radiusLabel').innerText = geofenceRadius;
@@ -181,9 +290,10 @@
       markerGroup = L.layerGroup().addTo(map);
 
       map.on('click', (e) => {
+        if (draggingId) return;
         pendingCoords = { lat: e.latlng.lat, lng: e.latlng.lng };
         editingId = null;
-        openAddModal();
+        openAddModal(null);
       });
 
       setTimeout(() => { map.invalidateSize(); }, 500);
@@ -199,7 +309,7 @@
         map.setView([lat, lng], zoomIn ? 17 : 15);
       }, err => {
         console.warn('GPS error:', err.message);
-      }, { enableHighAccuracy: true, timeout: 10000 });
+      }, { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 });
     }
 
     function updateDriverDot(lat, lng) {
@@ -217,12 +327,13 @@
       const key = localStorage.getItem('cfg_supa_key') || '';
       if (url && key && window.supabase) {
         supabaseClient = window.supabase.createClient(url, key);
-        document.getElementById('statusText').innerText = 'Đã kết nối Supabase • Chạm bản đồ để thêm điểm';
+        document.getElementById('statusText').innerText = 'Đã kết nối Supabase • Tự lưu tuyến';
         loadLocations();
       } else {
         document.getElementById('statusText').innerText = 'Chế độ cục bộ • Bấm bánh răng để gắn Supabase';
         const saved = localStorage.getItem('local_locations');
         if (saved) locations = JSON.parse(saved);
+        restoreRouteState();
         renderAll();
       }
     }
@@ -232,21 +343,31 @@
       const { data, error } = await supabaseClient.from('locations').select('*').order('created_at', { ascending: false });
       if (!error && data) {
         locations = data.map(d => ({ ...d, zone: (d.zone || 'Chưa phân loại').trim(), delivered: false }));
+        restoreRouteState();
         renderAll();
       } else if (error) {
         alert('Lỗi tải Supabase: ' + error.message);
       }
     }
 
+    // Lấy vị trí GPS độ chính xác cao chống lệch khi lưu cửa hàng
     function addCurrentLocationPrompt() {
       if (!navigator.geolocation) return alert('Thiết bị không hỗ trợ GPS.');
+      const status = document.getElementById('statusText');
+      const oldStatus = status.innerText;
+      status.innerText = 'Đang lấy tọa độ GPS chuẩn nhất...';
+
       navigator.geolocation.getCurrentPosition(pos => {
+        status.innerText = oldStatus;
         pendingCoords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
         editingId = null;
         updateDriverDot(pendingCoords.lat, pendingCoords.lng);
-        map.setView([pendingCoords.lat, pendingCoords.lng], 17);
-        openAddModal();
-      }, err => alert('Không lấy được GPS: ' + err.message), { enableHighAccuracy: true });
+        map.setView([pendingCoords.lat, pendingCoords.lng], 18);
+        openAddModal(Math.round(pos.coords.accuracy || 0));
+      }, err => {
+        status.innerText = oldStatus;
+        alert('Không lấy được GPS: ' + err.message);
+      }, { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 });
     }
 
     function populateZoneSuggestions() {
@@ -254,10 +375,18 @@
       document.getElementById('zoneSuggestions').innerHTML = zones.map(z => `<option value="${z}">`).join('');
     }
 
-    function openAddModal() {
+    function openAddModal(accuracyMeters) {
       populateZoneSuggestions();
       document.getElementById('modalTitle').innerText = 'Thêm điểm giao hàng';
       document.getElementById('deleteInModalBtn').classList.add('hidden');
+      document.getElementById('dragFromModalBtn').classList.add('hidden');
+      const accBadge = document.getElementById('gpsAccuracyBadge');
+      if (accuracyMeters && accuracyMeters > 0) {
+        accBadge.innerText = `Sai số GPS: ±${accuracyMeters}m`;
+        accBadge.classList.remove('hidden');
+      } else {
+        accBadge.classList.add('hidden');
+      }
       document.getElementById('inpName').value = '';
       document.getElementById('inpPhone').value = '';
       document.getElementById('inpAddress').value = '';
@@ -273,7 +402,9 @@
       pendingCoords = null;
       populateZoneSuggestions();
       document.getElementById('modalTitle').innerText = 'Chỉnh sửa điểm giao hàng';
+      document.getElementById('gpsAccuracyBadge').classList.add('hidden');
       document.getElementById('deleteInModalBtn').classList.remove('hidden');
+      document.getElementById('dragFromModalBtn').classList.remove('hidden');
       document.getElementById('inpName').value = loc.name || '';
       document.getElementById('inpZone').value = loc.zone || '';
       document.getElementById('inpPhone').value = loc.phone || '';
@@ -289,6 +420,65 @@
       editingId = null;
     }
 
+    // Chế độ KÉO GHIM chỉnh vị trí
+    function startDragFromModal() {
+      if (!editingId) return;
+      const id = editingId;
+      closeAddModal();
+      startDragLocation(id);
+    }
+
+    function startDragLocation(id) {
+      const loc = locations.find(l => l.id === id);
+      if (!loc) return;
+      map.closePopup();
+      if (!document.getElementById('listPanel').classList.contains('hidden')) togglePanel();
+
+      draggingId = id;
+      document.getElementById('navHud').classList.add('hidden');
+      document.getElementById('dragBanner').classList.remove('hidden');
+      document.getElementById('dragTargetName').innerText = `Kéo ghim "${loc.name}" rồi bấm Lưu vị trí`;
+
+      if (draggingMarker) map.removeLayer(draggingMarker);
+      const dragIcon = L.divIcon({
+        className: '',
+        html: `<div class="num-marker" style="width:32px;height:32px;background:#d97706;font-size:14px;"><i class="fa-solid fa-up-down-left-right"></i></div>`,
+        iconSize: [32, 32],
+        iconAnchor: [16, 16]
+      });
+      draggingMarker = L.marker([loc.lat, loc.lng], { icon: dragIcon, draggable: true }).addTo(map);
+      map.setView([loc.lat, loc.lng], 18);
+    }
+
+    function cancelDragMode() {
+      draggingId = null;
+      if (draggingMarker) { map.removeLayer(draggingMarker); draggingMarker = null; }
+      document.getElementById('dragBanner').classList.add('hidden');
+      updateHud();
+    }
+
+    async function saveDraggedPosition() {
+      if (!draggingId || !draggingMarker) return;
+      const ll = draggingMarker.getLatLng();
+      const id = draggingId;
+      const updateData = { lat: ll.lat, lng: ll.lng };
+
+      if (supabaseClient) {
+        const { error } = await supabaseClient.from('locations').update(updateData).eq('id', id);
+        if (error) return alert('Lỗi lưu tọa độ lên Supabase: ' + error.message);
+      }
+
+      const idx = locations.findIndex(l => l.id === id);
+      if (idx !== -1) { locations[idx].lat = ll.lat; locations[idx].lng = ll.lng; }
+      const rIdx = orderedRoute.findIndex(r => r.id === id);
+      if (rIdx !== -1) { orderedRoute[rIdx].lat = ll.lat; orderedRoute[rIdx].lng = ll.lng; }
+      if (!supabaseClient) localStorage.setItem('local_locations', JSON.stringify(locations));
+
+      cancelDragMode();
+      renderAll();
+      if (orderedRoute.length > 0) drawRoutePolylineOnly();
+    }
+
     async function saveLocationForm() {
       const name = document.getElementById('inpName').value.trim();
       const zone = document.getElementById('inpZone').value.trim() || 'Chưa phân loại';
@@ -298,7 +488,6 @@
 
       if (!name) return alert('Vui lòng nhập tên cửa hàng.');
 
-      // CHẾ ĐỘ SỬA
       if (editingId) {
         const updateData = { name, zone, phone, address, note };
         if (supabaseClient) {
@@ -318,7 +507,6 @@
         return;
       }
 
-      // CHẾ ĐỘ THÊM MỚI
       if (!pendingCoords) return;
       const duplicate = locations.find(l => calcDistMeters(pendingCoords.lat, pendingCoords.lng, l.lat, l.lng) < 15);
       if (duplicate) {
@@ -357,9 +545,11 @@
       }
       locations = locations.filter(l => l.id !== id);
       selectedIds.delete(id);
+      deliveredIds.delete(id);
       orderedRoute = orderedRoute.filter(r => r.id !== id);
       if (!supabaseClient) localStorage.setItem('local_locations', JSON.stringify(locations));
 
+      saveRouteState();
       map.closePopup();
       renderAll();
       updateHud();
@@ -370,6 +560,66 @@
       const idToDelete = editingId;
       await deleteLocation(idToDelete);
       if (!locations.some(l => l.id === idToDelete)) closeAddModal();
+    }
+
+    // Ghi nhận lịch sử giao hàng
+    async function recordDelivery(loc, method) {
+      loc.delivered = true;
+      deliveredIds.add(loc.id);
+      const entry = {
+        location_id: loc.id,
+        name: loc.name,
+        zone: loc.zone || 'Chưa phân loại',
+        delivered_at: new Date().toISOString(),
+        method: method // 'auto' hoặc 'manual'
+      };
+      deliveryHistory.unshift(entry);
+      if (deliveryHistory.length > 500) deliveryHistory = deliveryHistory.slice(0, 500);
+      localStorage.setItem(HISTORY_KEY, JSON.stringify(deliveryHistory));
+      saveRouteState();
+
+      if (supabaseClient) {
+        try {
+          await supabaseClient.from('deliveries').insert([{
+            location_id: loc.id,
+            status: 'delivered'
+          }]);
+        } catch (e) {
+          console.warn('Lưu lịch sử Supabase bỏ qua:', e.message);
+        }
+      }
+    }
+
+    function openHistory() {
+      document.getElementById('historyCount').innerText = deliveryHistory.length;
+      const list = document.getElementById('historyList');
+      list.innerHTML = deliveryHistory.length === 0
+        ? '<p class="text-center text-gray-400 text-sm py-6">Chưa có đơn hàng nào được ghi nhận.</p>'
+        : deliveryHistory.map(h => {
+          const dt = new Date(h.delivered_at);
+          const timeStr = dt.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) + ' - ' + dt.toLocaleDateString('vi-VN');
+          const badge = h.method === 'auto'
+            ? '<span class="text-[10px] bg-emerald-50 text-emerald-700 px-1.5 py-0.5 rounded font-semibold">Tự động GPS</span>'
+            : '<span class="text-[10px] bg-blue-50 text-blue-700 px-1.5 py-0.5 rounded font-semibold">Tích tay</span>';
+          return `
+            <div class="border rounded-xl p-2.5 flex items-center justify-between bg-white">
+              <div class="min-w-0 pr-2">
+                <div class="font-bold text-sm text-gray-800 truncate">${h.name}</div>
+                <div class="text-[11px] text-gray-500">${h.zone} • ${timeStr}</div>
+              </div>
+              ${badge}
+            </div>
+          `;
+        }).join('');
+      document.getElementById('historyPanel').classList.remove('hidden');
+    }
+
+    function closeHistory() { document.getElementById('historyPanel').classList.add('hidden'); }
+    function clearHistory() {
+      if (!confirm('Xóa toàn bộ lịch sử giao hàng lưu trên máy này?')) return;
+      deliveryHistory = [];
+      localStorage.setItem(HISTORY_KEY, '[]');
+      openHistory();
     }
 
     function renderAll() {
@@ -403,15 +653,16 @@
 
         L.marker([loc.lat, loc.lng], { icon })
           .bindPopup(`
-            <div style="font-size:13px;line-height:1.4;min-width:170px">
+            <div style="font-size:13px;line-height:1.4;min-width:185px">
               <b>${loc.name}</b><br/>
               <span style="color:#1d4ed8;font-size:11px;font-weight:bold">[${loc.zone}]</span><br/>
               ${loc.phone ? `SĐT: <a href="tel:${loc.phone}">${loc.phone}</a><br/>` : ''}
               ${loc.address ? `${loc.address}<br/>` : ''}
               ${loc.note ? `<i style="color:#d97706">Ghi chú: ${loc.note}</i><br/>` : ''}
-              <div style="display:flex;gap:6px;margin-top:8px;">
-                <button onclick="openEditModal('${loc.id}')" style="flex:1;background:#2563eb;color:#fff;border:none;border-radius:6px;padding:4px 8px;font-size:11px;font-weight:bold;">Sửa</button>
-                <button onclick="deleteLocation('${loc.id}')" style="flex:1;background:#ef4444;color:#fff;border:none;border-radius:6px;padding:4px 8px;font-size:11px;font-weight:bold;">Xóa</button>
+              <div style="display:flex;gap:5px;margin-top:8px;">
+                <button onclick="openEditModal('${loc.id}')" style="flex:1;background:#2563eb;color:#fff;border:none;border-radius:6px;padding:4px 6px;font-size:11px;font-weight:bold;">Sửa</button>
+                <button onclick="startDragLocation('${loc.id}')" style="flex:1;background:#d97706;color:#fff;border:none;border-radius:6px;padding:4px 6px;font-size:11px;font-weight:bold;">Kéo ghim</button>
+                <button onclick="deleteLocation('${loc.id}')" style="flex:1;background:#ef4444;color:#fff;border:none;border-radius:6px;padding:4px 6px;font-size:11px;font-weight:bold;">Xóa</button>
               </div>
             </div>
           `)
@@ -492,6 +743,7 @@
     function toggleSelect(id) {
       if (selectedIds.has(id)) selectedIds.delete(id);
       else selectedIds.add(id);
+      saveRouteState();
       renderAll();
     }
 
@@ -501,21 +753,27 @@
           if (!l.delivered) selectedIds.add(l.id);
         }
       });
+      saveRouteState();
       renderAll();
     }
 
     function clearSelection() {
       selectedIds.clear();
       orderedRoute = [];
+      lastRouteSummary = '';
       if (routeLayer) { map.removeLayer(routeLayer); routeLayer = null; }
+      saveRouteState();
       renderAll();
       updateHud();
     }
 
     function resetDelivered() {
       locations.forEach(l => l.delivered = false);
+      deliveredIds.clear();
       orderedRoute = [];
+      lastRouteSummary = '';
       if (routeLayer) { map.removeLayer(routeLayer); routeLayer = null; }
+      saveRouteState();
       renderAll();
       updateHud();
     }
@@ -559,6 +817,50 @@
       return best;
     }
 
+    async function drawRoutePolylineOnly(startPoint) {
+      const remainingStops = orderedRoute.filter(p => !p.delivered);
+      const pts = startPoint
+        ? [startPoint, ...remainingStops.map(p => ({ lat: p.lat, lng: p.lng }))]
+        : orderedRoute.map(p => ({ lat: p.lat, lng: p.lng }));
+
+      if (pts.length < 2) return;
+      if (routeLayer) { map.removeLayer(routeLayer); routeLayer = null; }
+      routeLayer = L.layerGroup().addTo(map);
+
+      let totalMeters = 0;
+      let totalSeconds = 0;
+      const chunkSize = 25;
+
+      try {
+        for (let i = 0; i < pts.length - 1; i += chunkSize - 1) {
+          const chunk = pts.slice(i, i + chunkSize);
+          if (chunk.length < 2) break;
+          const coords = chunk.map(p => `${p.lng},${p.lat}`).join(';');
+          const res = await fetch(`https://router.project-osrm.org/route/v1/driving/${coords}?overview=full&geometries=geojson`);
+          const data = await res.json();
+          if (data.routes && data.routes[0]) {
+            totalMeters += data.routes[0].distance || 0;
+            totalSeconds += data.routes[0].duration || 0;
+            L.geoJSON(data.routes[0].geometry, {
+              style: { color: '#f97316', weight: 5, opacity: 0.9 }
+            }).addTo(routeLayer);
+          }
+        }
+      } catch (e) {
+        L.polyline(pts.map(p => [p.lat, p.lng]), { color: '#f97316', weight: 4, dashArray: '6, 8' }).addTo(routeLayer);
+      }
+
+      if (totalMeters > 0) {
+        const km = (totalMeters / 1000).toFixed(1);
+        const mins = Math.round(totalSeconds / 60);
+        lastRouteSummary = `${km} km • ~${mins} phút`;
+      } else {
+        lastRouteSummary = `${orderedRoute.length} điểm`;
+      }
+      document.getElementById('routeSummary').innerText = lastRouteSummary;
+      saveRouteState();
+    }
+
     async function optimizeRoute() {
       const pool = locations.filter(l => selectedIds.has(l.id) && !l.delivered);
       if (pool.length < 1) return alert('Hãy mở "Tuyến / DS", chọn khu vực và tích ít nhất 1 cửa hàng có đơn hôm nay.');
@@ -592,52 +894,22 @@
       }
 
       orderedRoute = optimize2Opt(startPoint || sorted[0], sorted);
+      await drawRoutePolylineOnly(startPoint);
 
-      const routePoints = startPoint
+      const allPts = startPoint
         ? [startPoint, ...orderedRoute.map(p => ({ lat: p.lat, lng: p.lng }))]
         : orderedRoute.map(p => ({ lat: p.lat, lng: p.lng }));
-
-      if (routeLayer) { map.removeLayer(routeLayer); routeLayer = null; }
-      routeLayer = L.layerGroup().addTo(map);
-
-      let totalMeters = 0;
-      let totalSeconds = 0;
-      const chunkSize = 25;
-
-      try {
-        for (let i = 0; i < routePoints.length - 1; i += chunkSize - 1) {
-          const chunk = routePoints.slice(i, i + chunkSize);
-          if (chunk.length < 2) break;
-          const coords = chunk.map(p => `${p.lng},${p.lat}`).join(';');
-          const res = await fetch(`https://router.project-osrm.org/route/v1/driving/${coords}?overview=full&geometries=geojson`);
-          const data = await res.json();
-          if (data.routes && data.routes[0]) {
-            totalMeters += data.routes[0].distance || 0;
-            totalSeconds += data.routes[0].duration || 0;
-            L.geoJSON(data.routes[0].geometry, {
-              style: { color: '#f97316', weight: 5, opacity: 0.9 }
-            }).addTo(routeLayer);
-          }
-        }
-        const bounds = L.latLngBounds(routePoints.map(p => [p.lat, p.lng]));
-        map.fitBounds(bounds, { padding: [60, 60] });
-      } catch (e) {
-        L.polyline(routePoints.map(p => [p.lat, p.lng]), { color: '#f97316', weight: 4, dashArray: '6, 8' }).addTo(routeLayer);
+      if (allPts.length > 0) {
+        map.fitBounds(L.latLngBounds(allPts.map(p => [p.lat, p.lng])), { padding: [60, 60] });
       }
 
-      if (totalMeters > 0) {
-        const km = (totalMeters / 1000).toFixed(1);
-        const mins = Math.round(totalSeconds / 60);
-        document.getElementById('routeSummary').innerText = `${km} km • ~${mins} phút`;
-      } else {
-        document.getElementById('routeSummary').innerText = `${orderedRoute.length} điểm`;
-      }
-
+      saveRouteState();
       renderAll();
       updateHud();
     }
 
     function updateHud() {
+      if (draggingId) return;
       const nextIdx = orderedRoute.findIndex(l => !l.delivered);
       const hud = document.getElementById('navHud');
       if (nextIdx === -1) { hud.classList.add('hidden'); return; }
@@ -654,40 +926,54 @@
       }
     }
 
-    function toggleDeliveryMode() {
+    function startDeliveryTracking() {
       const btn = document.getElementById('gpsBtn');
-      if (watchId !== null) {
-        navigator.geolocation.clearWatch(watchId);
-        watchId = null;
-        btn.innerHTML = `<i class="fa-solid fa-play"></i> Bắt đầu giao hàng (Tự tích xanh ${geofenceRadius}m)`;
-        btn.classList.replace('bg-red-600', 'bg-emerald-600');
-        return;
-      }
-      if (orderedRoute.length === 0) optimizeRoute();
-      btn.innerHTML = '<i class="fa-solid fa-stop"></i> Dừng giao hàng (Đang bám GPS kiểu Grab)';
+      btn.innerHTML = '<i class="fa-solid fa-stop"></i> Dừng giao hàng (Đang giữ sáng & bám GPS)';
       btn.classList.replace('bg-emerald-600', 'bg-red-600');
+      requestWakeLock();
 
+      if (watchId !== null) navigator.geolocation.clearWatch(watchId);
       watchId = navigator.geolocation.watchPosition(pos => {
         const { latitude: lat, longitude: lng } = pos.coords;
         updateDriverDot(lat, lng);
-        map.panTo([lat, lng], { animate: true });
+        if (!draggingId) map.panTo([lat, lng], { animate: true });
 
         const next = orderedRoute.find(l => !l.delivered);
         if (next) {
           const dist = Math.round(calcDistMeters(lat, lng, next.lat, next.lng));
           document.getElementById('nextStopDist').innerText = `Cách ${dist}m (Tự tích xanh khi ≤ ${geofenceRadius}m)`;
           if (dist <= geofenceRadius) {
-            next.delivered = true;
+            recordDelivery(next, 'auto');
             renderAll();
             updateHud();
           }
         }
       }, err => console.warn(err), { enableHighAccuracy: true, maximumAge: 2000 });
+      saveRouteState();
+    }
+
+    function toggleDeliveryMode() {
+      const btn = document.getElementById('gpsBtn');
+      if (watchId !== null) {
+        navigator.geolocation.clearWatch(watchId);
+        watchId = null;
+        releaseWakeLock();
+        btn.innerHTML = `<i class="fa-solid fa-play"></i> Bắt đầu giao hàng (Tự tích xanh ${geofenceRadius}m)`;
+        btn.classList.replace('bg-red-600', 'bg-emerald-600');
+        saveRouteState();
+        return;
+      }
+      if (orderedRoute.length === 0) optimizeRoute();
+      startDeliveryTracking();
     }
 
     function markCurrentDelivered() {
       const next = orderedRoute.find(l => !l.delivered);
-      if (next) { next.delivered = true; renderAll(); updateHud(); }
+      if (next) {
+        recordDelivery(next, 'manual');
+        renderAll();
+        updateHud();
+      }
     }
 
     function togglePanel() { document.getElementById('listPanel').classList.toggle('hidden'); }
