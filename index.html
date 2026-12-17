@@ -314,25 +314,71 @@
       const pool = locations.filter(l => selectedIds.has(l.id) && !l.delivered);
       if (pool.length < 1) return alert('Hãy mở Danh sách và tích chọn ít nhất 1 cửa hàng có đơn hôm nay.');
 
-      orderedRoute = [...pool];
-      const coords = pool.map(p => `${p.lng},${p.lat}`).join(';');
+      // 1. Lấy vị trí hiện tại của bạn làm điểm xuất phát
+      let startPoint = null;
+      if (driverMarker) {
+        const ll = driverMarker.getLatLng();
+        startPoint = { lat: ll.lat, lng: ll.lng };
+      } else {
+        // Nếu chưa có chấm đỏ thì cố gắng lấy GPS ngay lúc bấm
+        try {
+          const pos = await new Promise((res, rej) =>
+            navigator.geolocation.getCurrentPosition(res, rej, { enableHighAccuracy: true, timeout: 5000 })
+          );
+          startPoint = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+          driverMarker = L.circleMarker([startPoint.lat, startPoint.lng], {
+            radius: 8, fillColor: '#ef4444', color: '#fff', weight: 3, fillOpacity: 1
+          }).addTo(map);
+        } catch (e) {
+          console.warn('Không lấy được GPS, tạm xuất phát từ điểm đầu tiên.');
+        }
+      }
+
+      // 2. Sắp xếp lại lộ trình theo điểm GẦN NHẤT trước (Nearest Neighbor)
+      const remaining = [...pool];
+      const sorted = [];
+      let currentPos = startPoint || { lat: remaining[0].lat, lng: remaining[0].lng };
+
+      while (remaining.length > 0) {
+        let bestIdx = 0;
+        let bestDist = Infinity;
+        for (let i = 0; i < remaining.length; i++) {
+          const d = calcDistMeters(currentPos.lat, currentPos.lng, remaining[i].lat, remaining[i].lng);
+          if (d < bestDist) {
+            bestDist = d;
+            bestIdx = i;
+          }
+        }
+        const nextStop = remaining.splice(bestIdx, 1)[0];
+        sorted.push(nextStop);
+        currentPos = { lat: nextStop.lat, lng: nextStop.lng };
+      }
+
+      orderedRoute = sorted;
+
+      // 3. Tạo danh sách tọa độ vẽ đường: Bắt đầu từ Vị trí của bạn -> 1 -> 2 -> 3...
+      const routePoints = startPoint
+        ? [startPoint, ...orderedRoute.map(p => ({ lat: p.lat, lng: p.lng }))]
+        : orderedRoute.map(p => ({ lat: p.lat, lng: p.lng }));
+
+      const coords = routePoints.map(p => `${p.lng},${p.lat}`).join(';');
       if (routeLayer) { map.removeLayer(routeLayer); routeLayer = null; }
 
       try {
-        if (pool.length >= 2) {
+        if (routePoints.length >= 2) {
           const res = await fetch(`https://router.project-osrm.org/route/v1/driving/${coords}?overview=full&geometries=geojson`);
           const data = await res.json();
           if (data.routes && data.routes[0]) {
             routeLayer = L.geoJSON(data.routes[0].geometry, {
               style: { color: '#f97316', weight: 5, opacity: 0.9 }
             }).addTo(map);
-            map.fitBounds(routeLayer.getBounds(), { padding: [50, 50] });
+            map.fitBounds(routeLayer.getBounds(), { padding: [60, 60] });
           }
         } else {
-          map.setView([pool[0].lat, pool[0].lng], 15);
+          map.setView([orderedRoute[0].lat, orderedRoute[0].lng], 15);
         }
       } catch (e) {
-        const latlngs = pool.map(p => [p.lat, p.lng]);
+        const latlngs = routePoints.map(p => [p.lat, p.lng]);
         routeLayer = L.polyline(latlngs, { color: '#f97316', weight: 4, dashArray: '6, 8' }).addTo(map);
       }
 
