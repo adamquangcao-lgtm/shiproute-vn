@@ -338,8 +338,11 @@
     }
 
     function initSupabase() {
-      const url = localStorage.getItem('cfg_supa_url') || '';
-      const key = localStorage.getItem('cfg_supa_key') || '';
+      const DEFAULT_SUPA_URL = 'https://nwozafnaayhwefungpap.supabase.co'; // <-- Dán Project URL của bạn vào đây
+      const DEFAULT_SUPA_KEY = 'sb_publishable_zPOQ42aFjyGe3d7PW5IFUA_FkF8msB2';        // <-- Dán Publishable / anon key của bạn vào đây
+
+      const url = localStorage.getItem('cfg_supa_url') || DEFAULT_SUPA_URL;
+      const key = localStorage.getItem('cfg_supa_key') || DEFAULT_SUPA_KEY;
       if (url && key && window.supabase) {
         supabaseClient = window.supabase.createClient(url, key);
         document.getElementById('statusText').innerText = 'Đã kết nối Supabase • Tự lưu tuyến';
