@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>ShipRoute VN</title>
+  <title>ShipRoute VN - Giao hàng thông minh</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
@@ -14,89 +14,117 @@
     #map { height: 100%; width: 100%; z-index: 1; }
     .num-marker {
       display: flex; align-items: center; justify-content: center;
-      color: #fff; font-weight: bold; font-size: 12px;
+      color: #fff; font-weight: bold; font-size: 11px;
       border-radius: 50%; border: 2px solid #fff;
-      box-shadow: 0 2px 5px rgba(0,0,0,0.35);
+      box-shadow: 0 2px 5px rgba(0,0,0,0.4);
     }
+    .zone-pill.active { background-color: #1d4ed8; color: #ffffff; border-color: #1d4ed8; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
   </style>
 </head>
 <body class="bg-gray-100">
 
   <!-- Thanh tiêu đề -->
-  <div class="fixed top-0 left-0 right-0 z-20 bg-blue-700 text-white px-4 py-3 flex items-center justify-between shadow-md">
-    <div>
-      <h1 class="font-bold text-base leading-tight">ShipRoute VN</h1>
-      <p id="statusText" class="text-[11px] text-blue-100">Đang tải bản đồ...</p>
+  <div class="fixed top-0 left-0 right-0 z-20 bg-blue-700 text-white px-3 py-2.5 flex items-center justify-between shadow-md">
+    <div class="min-w-0 pr-2">
+      <h1 class="font-bold text-sm leading-tight">ShipRoute VN</h1>
+      <p id="statusText" class="text-[11px] text-blue-100 truncate">Đang tải bản đồ...</p>
     </div>
-    <div class="flex gap-2">
-      <button onclick="openSettings()" class="bg-blue-600 hover:bg-blue-500 p-2 rounded-lg text-sm" title="Cài đặt">
+    <div class="flex gap-1.5">
+      <button onclick="openSettings()" class="bg-blue-600 hover:bg-blue-500 px-2.5 py-1.5 rounded-lg text-xs" title="Cài đặt">
         <i class="fa-solid fa-gear"></i>
       </button>
-      <button onclick="togglePanel()" class="bg-white text-blue-700 font-semibold px-3 py-1.5 rounded-lg text-xs shadow">
-        Danh sách (<span id="countBadge">0</span>)
+      <button onclick="togglePanel()" class="bg-white text-blue-700 font-bold px-2.5 py-1.5 rounded-lg text-xs shadow whitespace-nowrap">
+        Tuyến / DS (<span id="selectedBadge">0</span>/<span id="countBadge">0</span>)
       </button>
     </div>
   </div>
 
-  <!-- Thanh chỉ đường trực tiếp (HUD) -->
-  <div id="navHud" class="hidden fixed top-16 left-3 right-3 z-20 bg-emerald-700 text-white p-3 rounded-xl shadow-lg flex items-center justify-between">
-    <div class="min-w-0 flex-1 pr-2">
-      <div class="text-[11px] uppercase tracking-wider text-emerald-200 font-semibold">Điểm tiếp theo</div>
-      <div id="nextStopName" class="font-bold text-sm truncate">--</div>
-      <div id="nextStopDist" class="text-xs text-emerald-100">Đang tính khoảng cách...</div>
+  <!-- Thanh chỉ đường kiểu Grab (HUD) -->
+  <div id="navHud" class="hidden fixed top-14 left-3 right-3 z-20 bg-emerald-700 text-white p-3 rounded-xl shadow-lg">
+    <div class="flex items-center justify-between gap-2">
+      <div class="min-w-0 flex-1">
+        <div class="text-[10px] uppercase tracking-wider text-emerald-200 font-semibold flex items-center gap-2">
+          <span>Điểm tiếp theo (#<span id="nextStopOrder">1</span>)</span>
+          <span id="routeSummary" class="bg-emerald-800 px-1.5 py-0.5 rounded text-[10px]"></span>
+        </div>
+        <div id="nextStopName" class="font-bold text-sm truncate mt-0.5">--</div>
+        <div id="nextStopDist" class="text-xs text-emerald-100">Đang tính khoảng cách...</div>
+      </div>
+      <div class="flex flex-col gap-1">
+        <button onclick="markCurrentDelivered()" class="bg-white text-emerald-800 font-bold px-3 py-1.5 rounded-lg text-xs whitespace-nowrap shadow">
+          <i class="fa-solid fa-check mr-1"></i>Đã giao
+        </button>
+        <a id="callNextBtn" href="#" class="hidden bg-emerald-600 text-white text-center font-semibold px-2 py-1 rounded-lg text-[11px]">
+          <i class="fa-solid fa-phone mr-1"></i>Gọi
+        </a>
+      </div>
     </div>
-    <button onclick="markCurrentDelivered()" class="bg-white text-emerald-800 font-bold px-3 py-2 rounded-lg text-xs whitespace-nowrap shadow">
-      <i class="fa-solid fa-check mr-1"></i> Đã giao
-    </button>
   </div>
 
   <!-- Bản đồ -->
   <div id="map"></div>
-<!-- Nút định vị vị trí hiện tại -->
-  <button onclick="centerOnMyLocation()" class="fixed right-3 bottom-32 z-20 bg-white text-blue-600 w-11 h-11 rounded-full shadow-lg flex items-center justify-center text-lg border border-gray-200" title="Vị trí của tôi">
+
+  <!-- Nút tròn định vị kiểu Grab -->
+  <button onclick="centerOnMyLocation(true)" class="fixed right-3 bottom-32 z-20 bg-white text-blue-600 w-11 h-11 rounded-full shadow-lg flex items-center justify-center text-lg border border-gray-200" title="Vị trí của tôi">
     <i class="fa-solid fa-location-crosshairs"></i>
   </button>
+
   <!-- Cụm nút dưới cùng -->
   <div class="fixed bottom-4 left-3 right-3 z-20 flex flex-col gap-2">
     <div class="flex gap-2">
-      <button onclick="addCurrentLocationPrompt()" class="flex-1 bg-blue-600 text-white font-semibold py-2.5 rounded-xl shadow-lg text-sm flex items-center justify-center gap-2">
+      <button onclick="addCurrentLocationPrompt()" class="flex-1 bg-blue-600 text-white font-semibold py-2.5 rounded-xl shadow-lg text-sm flex items-center justify-center gap-1.5">
         <i class="fa-solid fa-location-crosshairs"></i> Lưu điểm tại đây
       </button>
-      <button onclick="optimizeRoute()" class="flex-1 bg-orange-500 text-white font-semibold py-2.5 rounded-xl shadow-lg text-sm flex items-center justify-center gap-2">
+      <button onclick="optimizeRoute()" class="flex-1 bg-orange-500 text-white font-semibold py-2.5 rounded-xl shadow-lg text-sm flex items-center justify-center gap-1.5">
         <i class="fa-solid fa-route"></i> Vẽ lộ trình
       </button>
     </div>
     <button id="gpsBtn" onclick="toggleDeliveryMode()" class="w-full bg-emerald-600 text-white font-bold py-2.5 rounded-xl shadow-lg text-sm flex items-center justify-center gap-2">
-      <i class="fa-solid fa-play"></i> Bắt đầu giao hàng (Tự tích xanh)
+      <i class="fa-solid fa-play"></i> Bắt đầu giao hàng (Tự tích xanh <span id="radiusLabel">5</span>m)
     </button>
   </div>
 
-  <!-- Ngăn kéo danh sách -->
+  <!-- Ngăn kéo danh sách & Lọc khu vực -->
   <div id="listPanel" class="hidden fixed inset-0 z-30 bg-black/40 flex flex-col justify-end">
-    <div class="bg-white rounded-t-2xl max-h-[80vh] flex flex-col shadow-2xl">
-      <div class="p-4 border-b flex items-center justify-between">
+    <div class="bg-white rounded-t-2xl max-h-[85vh] flex flex-col shadow-2xl">
+      <div class="p-3.5 border-b flex items-center justify-between">
         <div>
-          <h2 class="font-bold text-gray-800">Danh sách cửa hàng</h2>
-          <p class="text-xs text-gray-500">Tích chọn những quán có đơn hôm nay</p>
+          <h2 class="font-bold text-gray-800 text-sm">Danh sách theo Khu vực / Phường / Xã</h2>
+          <p class="text-[11px] text-gray-500">Lọc khu vực rồi tích chọn đơn hôm nay</p>
         </div>
-        <button onclick="togglePanel()" class="text-gray-500 text-xl px-2">&times;</button>
+        <button onclick="togglePanel()" class="text-gray-500 text-2xl px-2 leading-none">&times;</button>
       </div>
+
+      <!-- Thanh lọc khu vực -->
+      <div id="zoneFilterBar" class="px-3 py-2 bg-gray-50 border-b flex gap-1.5 overflow-x-auto no-scrollbar"></div>
+
+      <!-- Ô tìm nhanh -->
+      <div class="px-3 py-2 border-b">
+        <input id="searchInput" type="text" oninput="renderList()" placeholder="Tìm tên quán, địa chỉ, SĐT..." class="w-full border rounded-lg px-3 py-1.5 text-xs" />
+      </div>
+
       <div id="locationsList" class="p-3 overflow-y-auto flex-1 space-y-2"></div>
-      <div class="p-3 border-t flex gap-2">
-        <button onclick="selectAllStops()" class="flex-1 bg-gray-100 text-gray-700 font-semibold py-2 rounded-lg text-xs">Chọn tất cả</button>
-        <button onclick="resetDelivered()" class="flex-1 bg-blue-50 text-blue-700 font-semibold py-2 rounded-lg text-xs">Đặt lại chưa giao</button>
+
+      <div class="p-3 border-t flex gap-2 bg-gray-50">
+        <button onclick="selectAllInZone()" class="flex-1 bg-blue-600 text-white font-semibold py-2 rounded-lg text-xs">Chọn khu vực này</button>
+        <button onclick="clearSelection()" class="flex-1 bg-gray-200 text-gray-700 font-semibold py-2 rounded-lg text-xs">Bỏ chọn hết</button>
+        <button onclick="resetDelivered()" class="flex-1 bg-emerald-50 text-emerald-700 font-semibold py-2 rounded-lg text-xs border border-emerald-200">Đặt lại</button>
       </div>
     </div>
   </div>
 
   <!-- Hộp thoại thêm điểm mới -->
   <div id="addModal" class="hidden fixed inset-0 z-40 bg-black/50 flex items-center justify-center p-4">
-    <div class="bg-white rounded-2xl w-full max-w-sm p-5 space-y-3 shadow-2xl">
-      <h3 class="font-bold text-lg text-gray-800">Thêm điểm giao hàng</h3>
+    <div class="bg-white rounded-2xl w-full max-w-sm p-5 space-y-2.5 shadow-2xl">
+      <h3 class="font-bold text-base text-gray-800">Thêm điểm giao hàng</h3>
       <input id="inpName" type="text" placeholder="Tên cửa hàng / Khách hàng *" class="w-full border rounded-lg px-3 py-2 text-sm" />
+      <input id="inpZone" type="text" list="zoneSuggestions" placeholder="Khu vực / Huyện / Xã * (VD: Vĩnh Bảo)" class="w-full border rounded-lg px-3 py-2 text-sm font-semibold text-blue-700" />
+      <datalist id="zoneSuggestions"></datalist>
       <input id="inpPhone" type="text" placeholder="Số điện thoại" class="w-full border rounded-lg px-3 py-2 text-sm" />
-      <input id="inpAddress" type="text" placeholder="Địa chỉ / Khu vực" class="w-full border rounded-lg px-3 py-2 text-sm" />
-      <textarea id="inpNote" rows="2" placeholder="Ghi chú (VD: giao cửa sau, nghỉ trưa 12h...)" class="w-full border rounded-lg px-3 py-2 text-sm"></textarea>
+      <input id="inpAddress" type="text" placeholder="Địa chỉ chi tiết (số nhà, ngõ...)" class="w-full border rounded-lg px-3 py-2 text-sm" />
+      <textarea id="inpNote" rows="2" placeholder="Ghi chú (VD: giao cửa sau, nghỉ trưa...)" class="w-full border rounded-lg px-3 py-2 text-sm"></textarea>
       <div class="flex gap-2 pt-2">
         <button onclick="closeAddModal()" class="flex-1 bg-gray-100 text-gray-700 py-2 rounded-lg font-semibold text-sm">Hủy</button>
         <button onclick="saveNewLocation()" class="flex-1 bg-blue-600 text-white py-2 rounded-lg font-semibold text-sm">Lưu điểm</button>
@@ -107,7 +135,7 @@
   <!-- Hộp thoại cài đặt Supabase -->
   <div id="settingsModal" class="hidden fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
     <div class="bg-white rounded-2xl w-full max-w-sm p-5 space-y-3 shadow-2xl">
-      <h3 class="font-bold text-lg text-gray-800">Cài đặt Supabase</h3>
+      <h3 class="font-bold text-lg text-gray-800">Cài đặt hệ thống</h3>
       <div>
         <label class="text-xs font-semibold text-gray-600">Supabase Project URL</label>
         <input id="cfgSupaUrl" type="text" placeholder="https://xxxxx.supabase.co" class="w-full border rounded-lg px-3 py-2 text-xs mt-1" />
@@ -118,7 +146,8 @@
       </div>
       <div>
         <label class="text-xs font-semibold text-gray-600">Bán kính tự tích xanh (mét)</label>
-        <input id="cfgRadius" type="number" value="80" class="w-full border rounded-lg px-3 py-2 text-xs mt-1" />
+        <input id="cfgRadius" type="number" value="5" class="w-full border rounded-lg px-3 py-2 text-xs mt-1" />
+        <p class="text-[10px] text-gray-400 mt-1">Gợi ý: 5m chuẩn xác nhưng phụ thuộc sóng GPS; nếu đi nhanh có thể để 10–15m.</p>
       </div>
       <div class="flex gap-2 pt-2">
         <button onclick="closeSettings()" class="flex-1 bg-gray-100 text-gray-700 py-2 rounded-lg font-semibold text-sm">Đóng</button>
@@ -128,16 +157,18 @@
   </div>
 
   <script>
-    let map, routeLayer, markerGroup, driverMarker;
+    let map, routeLayer, markerGroup, driverMarker, geofenceCircle;
     let supabaseClient = null;
     let locations = [];
     let selectedIds = new Set();
     let orderedRoute = [];
+    let activeZoneFilter = 'Tất cả';
     let watchId = null;
     let pendingCoords = null;
-    let geofenceRadius = parseInt(localStorage.getItem('cfg_radius') || '80', 10);
+    let geofenceRadius = parseInt(localStorage.getItem('cfg_radius') || '5', 10);
 
     function initMap() {
+      document.getElementById('radiusLabel').innerText = geofenceRadius;
       map = L.map('map', { tap: false, zoomControl: false }).setView([20.8589, 106.6838], 13);
       L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', {
         maxZoom: 19,
@@ -147,29 +178,33 @@
 
       map.on('click', (e) => {
         pendingCoords = { lat: e.latlng.lat, lng: e.latlng.lng };
-        document.getElementById('addModal').classList.remove('hidden');
+        openAddModal();
       });
 
       setTimeout(() => { map.invalidateSize(); }, 500);
       initSupabase();
-      centerOnMyLocation();
+      centerOnMyLocation(false);
     }
 
-    function centerOnMyLocation() {
+    function centerOnMyLocation(zoomIn) {
       if (!navigator.geolocation) return;
       navigator.geolocation.getCurrentPosition(pos => {
         const { latitude: lat, longitude: lng } = pos.coords;
-        if (!driverMarker) {
-          driverMarker = L.circleMarker([lat, lng], {
-            radius: 8, fillColor: '#ef4444', color: '#fff', weight: 3, fillOpacity: 1
-          }).addTo(map);
-        } else {
-          driverMarker.setLatLng([lat, lng]);
-        }
-        map.setView([lat, lng], 16);
+        updateDriverDot(lat, lng);
+        map.setView([lat, lng], zoomIn ? 17 : 15);
       }, err => {
         console.warn('GPS error:', err.message);
       }, { enableHighAccuracy: true, timeout: 10000 });
+    }
+
+    function updateDriverDot(lat, lng) {
+      if (!driverMarker) {
+        driverMarker = L.circleMarker([lat, lng], {
+          radius: 8, fillColor: '#ef4444', color: '#fff', weight: 3, fillOpacity: 1
+        }).addTo(map);
+      } else {
+        driverMarker.setLatLng([lat, lng]);
+      }
     }
 
     function initSupabase() {
@@ -191,7 +226,7 @@
       if (!supabaseClient) return;
       const { data, error } = await supabaseClient.from('locations').select('*').order('created_at', { ascending: false });
       if (!error && data) {
-        locations = data.map(d => ({ ...d, delivered: false }));
+        locations = data.map(d => ({ ...d, zone: (d.zone || 'Chưa phân loại').trim(), delivered: false }));
         renderAll();
       } else if (error) {
         alert('Lỗi tải Supabase: ' + error.message);
@@ -202,9 +237,18 @@
       if (!navigator.geolocation) return alert('Thiết bị không hỗ trợ GPS.');
       navigator.geolocation.getCurrentPosition(pos => {
         pendingCoords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
-        map.setView([pendingCoords.lat, pendingCoords.lng], 16);
-        document.getElementById('addModal').classList.remove('hidden');
+        updateDriverDot(pendingCoords.lat, pendingCoords.lng);
+        map.setView([pendingCoords.lat, pendingCoords.lng], 17);
+        openAddModal();
       }, err => alert('Không lấy được GPS: ' + err.message), { enableHighAccuracy: true });
+    }
+
+    function openAddModal() {
+      const zones = [...new Set(locations.map(l => l.zone).filter(Boolean))];
+      document.getElementById('zoneSuggestions').innerHTML = zones.map(z => `<option value="${z}">`).join('');
+      const lastZone = localStorage.getItem('last_zone') || '';
+      if (lastZone) document.getElementById('inpZone').value = lastZone;
+      document.getElementById('addModal').classList.remove('hidden');
     }
 
     function closeAddModal() {
@@ -214,7 +258,16 @@
 
     async function saveNewLocation() {
       const name = document.getElementById('inpName').value.trim();
+      const zone = document.getElementById('inpZone').value.trim() || 'Chưa phân loại';
       if (!name || !pendingCoords) return alert('Vui lòng nhập tên cửa hàng.');
+
+      // Cảnh báo chống trùng lặp trong bán kính 15m
+      const duplicate = locations.find(l => calcDistMeters(pendingCoords.lat, pendingCoords.lng, l.lat, l.lng) < 15);
+      if (duplicate) {
+        const ok = confirm(`Cảnh báo: Gần vị trí này (< 15m) đã có quán "${duplicate.name}". Bạn vẫn muốn lưu thêm?`);
+        if (!ok) return;
+      }
+
       const newLoc = {
         name,
         phone: document.getElementById('inpPhone').value.trim(),
@@ -222,8 +275,10 @@
         note: document.getElementById('inpNote').value.trim(),
         lat: pendingCoords.lat,
         lng: pendingCoords.lng,
-        zone: 'Mặc định'
+        zone
       };
+      localStorage.setItem('last_zone', zone);
+
       if (supabaseClient) {
         const { data, error } = await supabaseClient.from('locations').insert([newLoc]).select();
         if (error) return alert('Lỗi lưu Supabase: ' + error.message);
@@ -242,7 +297,15 @@
 
     function renderAll() {
       document.getElementById('countBadge').innerText = locations.length;
+      document.getElementById('selectedBadge').innerText = selectedIds.size;
+      renderMarkers();
+      renderZoneBar();
+      renderList();
+    }
+
+    function renderMarkers() {
       markerGroup.clearLayers();
+      if (geofenceCircle) { map.removeLayer(geofenceCircle); geofenceCircle = null; }
 
       locations.forEach(loc => {
         const idx = orderedRoute.findIndex(r => r.id === loc.id);
@@ -250,18 +313,22 @@
         if (loc.delivered) { bg = '#16a34a'; text = '✓'; }
         else if (idx !== -1) { bg = '#f97316'; text = String(idx + 1); }
         else if (selectedIds.has(loc.id)) { bg = '#f97316'; text = '!'; }
+        else if (activeZoneFilter !== 'Tất cả' && loc.zone !== activeZoneFilter) {
+          return; // Ẩn điểm khác khu vực đang lọc cho bản đồ đỡ rối
+        }
 
         const icon = L.divIcon({
           className: '',
-          html: `<div class="num-marker" style="width:26px;height:26px;background:${bg};">${text}</div>`,
-          iconSize: [26, 26],
-          iconAnchor: [13, 13]
+          html: `<div class="num-marker" style="width:24px;height:24px;background:${bg};">${text}</div>`,
+          iconSize: [24, 24],
+          iconAnchor: [12, 12]
         });
 
         L.marker([loc.lat, loc.lng], { icon })
           .bindPopup(`
             <div style="font-size:13px;line-height:1.4">
               <b>${loc.name}</b><br/>
+              <span style="color:#1d4ed8;font-size:11px;font-weight:bold">[${loc.zone}]</span><br/>
               ${loc.phone ? `SĐT: <a href="tel:${loc.phone}">${loc.phone}</a><br/>` : ''}
               ${loc.address ? `${loc.address}<br/>` : ''}
               ${loc.note ? `<i style="color:#d97706">Ghi chú: ${loc.note}</i>` : ''}
@@ -270,20 +337,65 @@
           .addTo(markerGroup);
       });
 
+      const next = orderedRoute.find(l => !l.delivered);
+      if (next) {
+        geofenceCircle = L.circle([next.lat, next.lng], {
+          radius: geofenceRadius,
+          color: '#16a34a',
+          fillColor: '#22c55e',
+          fillOpacity: 0.18,
+          weight: 2
+        }).addTo(map);
+      }
+    }
+
+    function renderZoneBar() {
+      const zones = ['Tất cả', ...new Set(locations.map(l => l.zone || 'Chưa phân loại'))];
+      const bar = document.getElementById('zoneFilterBar');
+      bar.innerHTML = zones.map(z => {
+        const count = z === 'Tất cả' ? locations.length : locations.filter(l => l.zone === z).length;
+        const active = activeZoneFilter === z ? 'active' : 'bg-white text-gray-700 border-gray-300';
+        return `<button onclick="setZoneFilter('${z.replace(/'/g, "\\'")}')" class="zone-pill ${active} border px-2.5 py-1 rounded-full text-xs font-semibold whitespace-nowrap">${z} (${count})</button>`;
+      }).join('');
+    }
+
+    function setZoneFilter(zone) {
+      activeZoneFilter = zone;
+      renderAll();
+    }
+
+    function renderList() {
+      const q = (document.getElementById('searchInput').value || '').toLowerCase().trim();
+      const filtered = locations.filter(l => {
+        const matchZone = activeZoneFilter === 'Tất cả' || l.zone === activeZoneFilter;
+        const matchText = !q || l.name.toLowerCase().includes(q) || (l.address || '').toLowerCase().includes(q) || (l.phone || '').includes(q);
+        return matchZone && matchText;
+      });
+
       const listEl = document.getElementById('locationsList');
-      listEl.innerHTML = locations.length === 0
-        ? '<p class="text-center text-gray-400 text-sm py-6">Chưa có điểm nào. Chạm vào bản đồ hoặc bấm "Lưu điểm tại đây".</p>'
-        : locations.map(loc => `
-          <div class="border rounded-xl p-3 flex items-start gap-3 ${loc.delivered ? 'bg-green-50 border-green-200' : 'bg-white'}">
-            <input type="checkbox" class="mt-1 w-4 h-4 accent-orange-500" ${selectedIds.has(loc.id) ? 'checked' : ''} onchange="toggleSelect('${loc.id}')" />
-            <div class="flex-1 min-w-0">
-              <div class="font-bold text-sm text-gray-800 ${loc.delivered ? 'line-through text-green-700' : ''}">${loc.name}</div>
-              ${loc.address ? `<div class="text-xs text-gray-500">${loc.address}</div>` : ''}
-              ${loc.note ? `<div class="text-xs text-amber-600 mt-0.5"><i class="fa-solid fa-note-sticky mr-1"></i>${loc.note}</div>` : ''}
+      listEl.innerHTML = filtered.length === 0
+        ? '<p class="text-center text-gray-400 text-sm py-6">Không có cửa hàng nào trong khu vực này.</p>'
+        : filtered.map(loc => {
+          const orderIdx = orderedRoute.findIndex(r => r.id === loc.id);
+          return `
+            <div class="border rounded-xl p-2.5 flex items-start gap-2.5 ${loc.delivered ? 'bg-green-50 border-green-200' : 'bg-white'}">
+              <input type="checkbox" class="mt-1 w-4 h-4 accent-orange-500" ${selectedIds.has(loc.id) ? 'checked' : ''} onchange="toggleSelect('${loc.id}')" />
+              <div class="flex-1 min-w-0">
+                <div class="flex items-center gap-1.5">
+                  ${orderIdx !== -1 ? `<span class="bg-orange-500 text-white text-[10px] font-bold px-1.5 rounded-full">#${orderIdx + 1}</span>` : ''}
+                  <span class="font-bold text-sm text-gray-800 truncate ${loc.delivered ? 'line-through text-green-700' : ''}">${loc.name}</span>
+                </div>
+                <div class="flex items-center gap-2 mt-0.5">
+                  <span class="text-[10px] bg-blue-50 text-blue-700 font-semibold px-1.5 py-0.5 rounded">${loc.zone}</span>
+                  ${loc.phone ? `<a href="tel:${loc.phone}" class="text-[11px] text-emerald-700 font-medium">${loc.phone}</a>` : ''}
+                </div>
+                ${loc.address ? `<div class="text-xs text-gray-500 mt-0.5">${loc.address}</div>` : ''}
+                ${loc.note ? `<div class="text-xs text-amber-600 mt-0.5"><i class="fa-solid fa-note-sticky mr-1"></i>${loc.note}</div>` : ''}
+              </div>
+              ${loc.delivered ? '<span class="text-green-600 font-bold text-xs whitespace-nowrap">✓ Xong</span>' : ''}
             </div>
-            ${loc.delivered ? '<span class="text-green-600 font-bold text-xs">✓ Đã giao</span>' : ''}
-          </div>
-        `).join('');
+          `;
+        }).join('');
     }
 
     function toggleSelect(id) {
@@ -291,15 +403,30 @@
       else selectedIds.add(id);
       renderAll();
     }
-    function selectAllStops() {
-      locations.forEach(l => selectedIds.add(l.id));
+
+    function selectAllInZone() {
+      locations.forEach(l => {
+        if (activeZoneFilter === 'Tất cả' || l.zone === activeZoneFilter) {
+          if (!l.delivered) selectedIds.add(l.id);
+        }
+      });
       renderAll();
     }
+
+    function clearSelection() {
+      selectedIds.clear();
+      orderedRoute = [];
+      if (routeLayer) { map.removeLayer(routeLayer); routeLayer = null; }
+      renderAll();
+      updateHud();
+    }
+
     function resetDelivered() {
       locations.forEach(l => l.delivered = false);
       orderedRoute = [];
       if (routeLayer) { map.removeLayer(routeLayer); routeLayer = null; }
       renderAll();
+      updateHud();
     }
 
     function calcDistMeters(lat1, lon1, lat2, lon2) {
@@ -310,76 +437,114 @@
       return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
     }
 
+    // Thuật toán 2-opt gỡ các đoạn đường bị cắt chéo/đi vòng
+    function optimize2Opt(startPt, route) {
+      if (route.length < 3) return route;
+      const totalDist = (arr) => {
+        let d = calcDistMeters(startPt.lat, startPt.lng, arr[0].lat, arr[0].lng);
+        for (let i = 0; i < arr.length - 1; i++) {
+          d += calcDistMeters(arr[i].lat, arr[i].lng, arr[i+1].lat, arr[i+1].lng);
+        }
+        return d;
+      };
+      let best = [...route];
+      let bestD = totalDist(best);
+      let improved = true;
+      let loops = 0;
+      while (improved && loops < 30) {
+        improved = false;
+        loops++;
+        for (let i = 0; i < best.length - 1; i++) {
+          for (let j = i + 1; j < best.length; j++) {
+            const candidate = [...best.slice(0, i), ...best.slice(i, j + 1).reverse(), ...best.slice(j + 1)];
+            const d = totalDist(candidate);
+            if (d + 10 < bestD) {
+              best = candidate;
+              bestD = d;
+              improved = true;
+            }
+          }
+        }
+      }
+      return best;
+    }
+
     async function optimizeRoute() {
       const pool = locations.filter(l => selectedIds.has(l.id) && !l.delivered);
-      if (pool.length < 1) return alert('Hãy mở Danh sách và tích chọn ít nhất 1 cửa hàng có đơn hôm nay.');
+      if (pool.length < 1) return alert('Hãy mở "Tuyến / DS", chọn khu vực và tích ít nhất 1 cửa hàng có đơn hôm nay.');
 
-      // 1. Lấy vị trí hiện tại của bạn làm điểm xuất phát
+      // 1. Lấy vị trí hiện tại làm điểm xuất phát
       let startPoint = null;
       if (driverMarker) {
         const ll = driverMarker.getLatLng();
         startPoint = { lat: ll.lat, lng: ll.lng };
       } else {
-        // Nếu chưa có chấm đỏ thì cố gắng lấy GPS ngay lúc bấm
         try {
           const pos = await new Promise((res, rej) =>
             navigator.geolocation.getCurrentPosition(res, rej, { enableHighAccuracy: true, timeout: 5000 })
           );
           startPoint = { lat: pos.coords.latitude, lng: pos.coords.longitude };
-          driverMarker = L.circleMarker([startPoint.lat, startPoint.lng], {
-            radius: 8, fillColor: '#ef4444', color: '#fff', weight: 3, fillOpacity: 1
-          }).addTo(map);
-        } catch (e) {
-          console.warn('Không lấy được GPS, tạm xuất phát từ điểm đầu tiên.');
-        }
+          updateDriverDot(startPoint.lat, startPoint.lng);
+        } catch (e) {}
       }
 
-      // 2. Sắp xếp lại lộ trình theo điểm GẦN NHẤT trước (Nearest Neighbor)
+      // 2. Nearest Neighbor: gần bạn nhất là #1
       const remaining = [...pool];
-      const sorted = [];
+      let sorted = [];
       let currentPos = startPoint || { lat: remaining[0].lat, lng: remaining[0].lng };
-
       while (remaining.length > 0) {
-        let bestIdx = 0;
-        let bestDist = Infinity;
+        let bestIdx = 0, bestDist = Infinity;
         for (let i = 0; i < remaining.length; i++) {
           const d = calcDistMeters(currentPos.lat, currentPos.lng, remaining[i].lat, remaining[i].lng);
-          if (d < bestDist) {
-            bestDist = d;
-            bestIdx = i;
-          }
+          if (d < bestDist) { bestDist = d; bestIdx = i; }
         }
         const nextStop = remaining.splice(bestIdx, 1)[0];
         sorted.push(nextStop);
         currentPos = { lat: nextStop.lat, lng: nextStop.lng };
       }
 
-      orderedRoute = sorted;
+      // 3. Chạy 2-opt gỡ đường cắt chéo
+      orderedRoute = optimize2Opt(startPoint || sorted[0], sorted);
 
-      // 3. Tạo danh sách tọa độ vẽ đường: Bắt đầu từ Vị trí của bạn -> 1 -> 2 -> 3...
+      // 4. Vẽ lộ trình thực tế trên mặt đường (tự chia cụm nếu > 25 điểm để không lỗi OSRM)
       const routePoints = startPoint
         ? [startPoint, ...orderedRoute.map(p => ({ lat: p.lat, lng: p.lng }))]
         : orderedRoute.map(p => ({ lat: p.lat, lng: p.lng }));
 
-      const coords = routePoints.map(p => `${p.lng},${p.lat}`).join(';');
       if (routeLayer) { map.removeLayer(routeLayer); routeLayer = null; }
+      routeLayer = L.layerGroup().addTo(map);
+
+      let totalMeters = 0;
+      let totalSeconds = 0;
+      const chunkSize = 25;
 
       try {
-        if (routePoints.length >= 2) {
+        for (let i = 0; i < routePoints.length - 1; i += chunkSize - 1) {
+          const chunk = routePoints.slice(i, i + chunkSize);
+          if (chunk.length < 2) break;
+          const coords = chunk.map(p => `${p.lng},${p.lat}`).join(';');
           const res = await fetch(`https://router.project-osrm.org/route/v1/driving/${coords}?overview=full&geometries=geojson`);
           const data = await res.json();
           if (data.routes && data.routes[0]) {
-            routeLayer = L.geoJSON(data.routes[0].geometry, {
+            totalMeters += data.routes[0].distance || 0;
+            totalSeconds += data.routes[0].duration || 0;
+            L.geoJSON(data.routes[0].geometry, {
               style: { color: '#f97316', weight: 5, opacity: 0.9 }
-            }).addTo(map);
-            map.fitBounds(routeLayer.getBounds(), { padding: [60, 60] });
+            }).addTo(routeLayer);
           }
-        } else {
-          map.setView([orderedRoute[0].lat, orderedRoute[0].lng], 15);
         }
+        const bounds = L.latLngBounds(routePoints.map(p => [p.lat, p.lng]));
+        map.fitBounds(bounds, { padding: [60, 60] });
       } catch (e) {
-        const latlngs = routePoints.map(p => [p.lat, p.lng]);
-        routeLayer = L.polyline(latlngs, { color: '#f97316', weight: 4, dashArray: '6, 8' }).addTo(map);
+        L.polyline(routePoints.map(p => [p.lat, p.lng]), { color: '#f97316', weight: 4, dashArray: '6, 8' }).addTo(routeLayer);
+      }
+
+      if (totalMeters > 0) {
+        const km = (totalMeters / 1000).toFixed(1);
+        const mins = Math.round(totalSeconds / 60);
+        document.getElementById('routeSummary').innerText = `${km} km • ~${mins} phút`;
+      } else {
+        document.getElementById('routeSummary').innerText = `${orderedRoute.length} điểm`;
       }
 
       renderAll();
@@ -387,11 +552,20 @@
     }
 
     function updateHud() {
-      const next = orderedRoute.find(l => !l.delivered);
+      const nextIdx = orderedRoute.findIndex(l => !l.delivered);
       const hud = document.getElementById('navHud');
-      if (!next) { hud.classList.add('hidden'); return; }
+      if (nextIdx === -1) { hud.classList.add('hidden'); return; }
+      const next = orderedRoute[nextIdx];
       hud.classList.remove('hidden');
-      document.getElementById('nextStopName').innerText = next.name;
+      document.getElementById('nextStopOrder').innerText = nextIdx + 1;
+      document.getElementById('nextStopName').innerText = `${next.name} (${next.zone})`;
+      const callBtn = document.getElementById('callNextBtn');
+      if (next.phone) {
+        callBtn.href = `tel:${next.phone}`;
+        callBtn.classList.remove('hidden');
+      } else {
+        callBtn.classList.add('hidden');
+      }
     }
 
     function toggleDeliveryMode() {
@@ -399,35 +573,30 @@
       if (watchId !== null) {
         navigator.geolocation.clearWatch(watchId);
         watchId = null;
-        btn.innerHTML = '<i class="fa-solid fa-play"></i> Bắt đầu giao hàng (Tự tích xanh)';
+        btn.innerHTML = `<i class="fa-solid fa-play"></i> Bắt đầu giao hàng (Tự tích xanh ${geofenceRadius}m)`;
         btn.classList.replace('bg-red-600', 'bg-emerald-600');
         return;
       }
       if (orderedRoute.length === 0) optimizeRoute();
-      btn.innerHTML = '<i class="fa-solid fa-stop"></i> Dừng giao hàng (Đang theo dõi GPS)';
+      btn.innerHTML = '<i class="fa-solid fa-stop"></i> Dừng giao hàng (Đang bám GPS kiểu Grab)';
       btn.classList.replace('bg-emerald-600', 'bg-red-600');
 
       watchId = navigator.geolocation.watchPosition(pos => {
         const { latitude: lat, longitude: lng } = pos.coords;
-        if (!driverMarker) {
-          driverMarker = L.circleMarker([lat, lng], {
-            radius: 8, fillColor: '#ef4444', color: '#fff', weight: 3, fillOpacity: 1
-          }).addTo(map);
-        } else {
-          driverMarker.setLatLng([lat, lng]);
-        }
+        updateDriverDot(lat, lng);
+        map.panTo([lat, lng], { animate: true });
 
         const next = orderedRoute.find(l => !l.delivered);
         if (next) {
           const dist = Math.round(calcDistMeters(lat, lng, next.lat, next.lng));
-          document.getElementById('nextStopDist').innerText = `Cách ${dist}m (Tự tích xanh khi < ${geofenceRadius}m)`;
+          document.getElementById('nextStopDist').innerText = `Cách ${dist}m (Tự tích xanh khi ≤ ${geofenceRadius}m)`;
           if (dist <= geofenceRadius) {
             next.delivered = true;
             renderAll();
             updateHud();
           }
         }
-      }, err => console.warn(err), { enableHighAccuracy: true, maximumAge: 3000 });
+      }, err => console.warn(err), { enableHighAccuracy: true, maximumAge: 2000 });
     }
 
     function markCurrentDelivered() {
@@ -446,7 +615,7 @@
     function saveSettings() {
       localStorage.setItem('cfg_supa_url', document.getElementById('cfgSupaUrl').value.trim());
       localStorage.setItem('cfg_supa_key', document.getElementById('cfgSupaKey').value.trim());
-      localStorage.setItem('cfg_radius', document.getElementById('cfgRadius').value.trim() || '80');
+      localStorage.setItem('cfg_radius', document.getElementById('cfgRadius').value.trim() || '5');
       location.reload();
     }
 
