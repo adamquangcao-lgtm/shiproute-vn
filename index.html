@@ -92,7 +92,7 @@
       <div class="p-3.5 border-b flex items-center justify-between">
         <div>
           <h2 class="font-bold text-gray-800 text-sm">Danh sách theo Khu vực / Phường / Xã</h2>
-          <p class="text-[11px] text-gray-500">Lọc khu vực rồi tích chọn đơn hôm nay</p>
+          <p class="text-[11px] text-gray-500">Lọc khu vực • bấm ✏️ để sửa hoặc 🗑️ để xóa</p>
         </div>
         <button onclick="togglePanel()" class="text-gray-500 text-2xl px-2 leading-none">&times;</button>
       </div>
@@ -115,10 +115,10 @@
     </div>
   </div>
 
-  <!-- Hộp thoại thêm điểm mới -->
+  <!-- Hộp thoại THÊM / SỬA điểm giao hàng -->
   <div id="addModal" class="hidden fixed inset-0 z-40 bg-black/50 flex items-center justify-center p-4">
     <div class="bg-white rounded-2xl w-full max-w-sm p-5 space-y-2.5 shadow-2xl">
-      <h3 class="font-bold text-base text-gray-800">Thêm điểm giao hàng</h3>
+      <h3 id="modalTitle" class="font-bold text-base text-gray-800">Thêm điểm giao hàng</h3>
       <input id="inpName" type="text" placeholder="Tên cửa hàng / Khách hàng *" class="w-full border rounded-lg px-3 py-2 text-sm" />
       <input id="inpZone" type="text" list="zoneSuggestions" placeholder="Khu vực / Huyện / Xã * (VD: Vĩnh Bảo)" class="w-full border rounded-lg px-3 py-2 text-sm font-semibold text-blue-700" />
       <datalist id="zoneSuggestions"></datalist>
@@ -126,8 +126,11 @@
       <input id="inpAddress" type="text" placeholder="Địa chỉ chi tiết (số nhà, ngõ...)" class="w-full border rounded-lg px-3 py-2 text-sm" />
       <textarea id="inpNote" rows="2" placeholder="Ghi chú (VD: giao cửa sau, nghỉ trưa...)" class="w-full border rounded-lg px-3 py-2 text-sm"></textarea>
       <div class="flex gap-2 pt-2">
+        <button id="deleteInModalBtn" onclick="deleteEditingLocation()" class="hidden bg-red-50 text-red-600 border border-red-200 px-3 py-2 rounded-lg font-semibold text-sm">
+          <i class="fa-solid fa-trash"></i>
+        </button>
         <button onclick="closeAddModal()" class="flex-1 bg-gray-100 text-gray-700 py-2 rounded-lg font-semibold text-sm">Hủy</button>
-        <button onclick="saveNewLocation()" class="flex-1 bg-blue-600 text-white py-2 rounded-lg font-semibold text-sm">Lưu điểm</button>
+        <button onclick="saveLocationForm()" class="flex-1 bg-blue-600 text-white py-2 rounded-lg font-semibold text-sm">Lưu</button>
       </div>
     </div>
   </div>
@@ -165,6 +168,7 @@
     let activeZoneFilter = 'Tất cả';
     let watchId = null;
     let pendingCoords = null;
+    let editingId = null;
     let geofenceRadius = parseInt(localStorage.getItem('cfg_radius') || '5', 10);
 
     function initMap() {
@@ -178,6 +182,7 @@
 
       map.on('click', (e) => {
         pendingCoords = { lat: e.latlng.lat, lng: e.latlng.lng };
+        editingId = null;
         openAddModal();
       });
 
@@ -237,31 +242,84 @@
       if (!navigator.geolocation) return alert('Thiết bị không hỗ trợ GPS.');
       navigator.geolocation.getCurrentPosition(pos => {
         pendingCoords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+        editingId = null;
         updateDriverDot(pendingCoords.lat, pendingCoords.lng);
         map.setView([pendingCoords.lat, pendingCoords.lng], 17);
         openAddModal();
       }, err => alert('Không lấy được GPS: ' + err.message), { enableHighAccuracy: true });
     }
 
-    function openAddModal() {
+    function populateZoneSuggestions() {
       const zones = [...new Set(locations.map(l => l.zone).filter(Boolean))];
       document.getElementById('zoneSuggestions').innerHTML = zones.map(z => `<option value="${z}">`).join('');
-      const lastZone = localStorage.getItem('last_zone') || '';
-      if (lastZone) document.getElementById('inpZone').value = lastZone;
+    }
+
+    function openAddModal() {
+      populateZoneSuggestions();
+      document.getElementById('modalTitle').innerText = 'Thêm điểm giao hàng';
+      document.getElementById('deleteInModalBtn').classList.add('hidden');
+      document.getElementById('inpName').value = '';
+      document.getElementById('inpPhone').value = '';
+      document.getElementById('inpAddress').value = '';
+      document.getElementById('inpNote').value = '';
+      document.getElementById('inpZone').value = localStorage.getItem('last_zone') || '';
       document.getElementById('addModal').classList.remove('hidden');
+    }
+
+    function openEditModal(id) {
+      const loc = locations.find(l => l.id === id);
+      if (!loc) return;
+      editingId = id;
+      pendingCoords = null;
+      populateZoneSuggestions();
+      document.getElementById('modalTitle').innerText = 'Chỉnh sửa điểm giao hàng';
+      document.getElementById('deleteInModalBtn').classList.remove('hidden');
+      document.getElementById('inpName').value = loc.name || '';
+      document.getElementById('inpZone').value = loc.zone || '';
+      document.getElementById('inpPhone').value = loc.phone || '';
+      document.getElementById('inpAddress').value = loc.address || '';
+      document.getElementById('inpNote').value = loc.note || '';
+      document.getElementById('addModal').classList.remove('hidden');
+      map.closePopup();
     }
 
     function closeAddModal() {
       document.getElementById('addModal').classList.add('hidden');
       pendingCoords = null;
+      editingId = null;
     }
 
-    async function saveNewLocation() {
+    async function saveLocationForm() {
       const name = document.getElementById('inpName').value.trim();
       const zone = document.getElementById('inpZone').value.trim() || 'Chưa phân loại';
-      if (!name || !pendingCoords) return alert('Vui lòng nhập tên cửa hàng.');
+      const phone = document.getElementById('inpPhone').value.trim();
+      const address = document.getElementById('inpAddress').value.trim();
+      const note = document.getElementById('inpNote').value.trim();
 
-      // Cảnh báo chống trùng lặp trong bán kính 15m
+      if (!name) return alert('Vui lòng nhập tên cửa hàng.');
+
+      // CHẾ ĐỘ SỬA
+      if (editingId) {
+        const updateData = { name, zone, phone, address, note };
+        if (supabaseClient) {
+          const { error } = await supabaseClient.from('locations').update(updateData).eq('id', editingId);
+          if (error) return alert('Lỗi cập nhật Supabase: ' + error.message);
+        }
+        const idx = locations.findIndex(l => l.id === editingId);
+        if (idx !== -1) locations[idx] = { ...locations[idx], ...updateData };
+        const rIdx = orderedRoute.findIndex(r => r.id === editingId);
+        if (rIdx !== -1) orderedRoute[rIdx] = { ...orderedRoute[rIdx], ...updateData };
+        if (!supabaseClient) localStorage.setItem('local_locations', JSON.stringify(locations));
+
+        localStorage.setItem('last_zone', zone);
+        closeAddModal();
+        renderAll();
+        updateHud();
+        return;
+      }
+
+      // CHẾ ĐỘ THÊM MỚI
+      if (!pendingCoords) return;
       const duplicate = locations.find(l => calcDistMeters(pendingCoords.lat, pendingCoords.lng, l.lat, l.lng) < 15);
       if (duplicate) {
         const ok = confirm(`Cảnh báo: Gần vị trí này (< 15m) đã có quán "${duplicate.name}". Bạn vẫn muốn lưu thêm?`);
@@ -269,10 +327,7 @@
       }
 
       const newLoc = {
-        name,
-        phone: document.getElementById('inpPhone').value.trim(),
-        address: document.getElementById('inpAddress').value.trim(),
-        note: document.getElementById('inpNote').value.trim(),
+        name, phone, address, note,
         lat: pendingCoords.lat,
         lng: pendingCoords.lng,
         zone
@@ -287,12 +342,34 @@
         locations.unshift({ id: Date.now().toString(), ...newLoc, delivered: false });
         localStorage.setItem('local_locations', JSON.stringify(locations));
       }
-      document.getElementById('inpName').value = '';
-      document.getElementById('inpPhone').value = '';
-      document.getElementById('inpAddress').value = '';
-      document.getElementById('inpNote').value = '';
       closeAddModal();
       renderAll();
+    }
+
+    async function deleteLocation(id) {
+      const loc = locations.find(l => l.id === id);
+      if (!loc) return;
+      if (!confirm(`Bạn có chắc muốn xóa "${loc.name}" khỏi danh sách?`)) return;
+
+      if (supabaseClient) {
+        const { error } = await supabaseClient.from('locations').delete().eq('id', id);
+        if (error) return alert('Lỗi xóa trên Supabase: ' + error.message);
+      }
+      locations = locations.filter(l => l.id !== id);
+      selectedIds.delete(id);
+      orderedRoute = orderedRoute.filter(r => r.id !== id);
+      if (!supabaseClient) localStorage.setItem('local_locations', JSON.stringify(locations));
+
+      map.closePopup();
+      renderAll();
+      updateHud();
+    }
+
+    async function deleteEditingLocation() {
+      if (!editingId) return;
+      const idToDelete = editingId;
+      await deleteLocation(idToDelete);
+      if (!locations.some(l => l.id === idToDelete)) closeAddModal();
     }
 
     function renderAll() {
@@ -314,7 +391,7 @@
         else if (idx !== -1) { bg = '#f97316'; text = String(idx + 1); }
         else if (selectedIds.has(loc.id)) { bg = '#f97316'; text = '!'; }
         else if (activeZoneFilter !== 'Tất cả' && loc.zone !== activeZoneFilter) {
-          return; // Ẩn điểm khác khu vực đang lọc cho bản đồ đỡ rối
+          return;
         }
 
         const icon = L.divIcon({
@@ -326,12 +403,16 @@
 
         L.marker([loc.lat, loc.lng], { icon })
           .bindPopup(`
-            <div style="font-size:13px;line-height:1.4">
+            <div style="font-size:13px;line-height:1.4;min-width:170px">
               <b>${loc.name}</b><br/>
               <span style="color:#1d4ed8;font-size:11px;font-weight:bold">[${loc.zone}]</span><br/>
               ${loc.phone ? `SĐT: <a href="tel:${loc.phone}">${loc.phone}</a><br/>` : ''}
               ${loc.address ? `${loc.address}<br/>` : ''}
-              ${loc.note ? `<i style="color:#d97706">Ghi chú: ${loc.note}</i>` : ''}
+              ${loc.note ? `<i style="color:#d97706">Ghi chú: ${loc.note}</i><br/>` : ''}
+              <div style="display:flex;gap:6px;margin-top:8px;">
+                <button onclick="openEditModal('${loc.id}')" style="flex:1;background:#2563eb;color:#fff;border:none;border-radius:6px;padding:4px 8px;font-size:11px;font-weight:bold;">Sửa</button>
+                <button onclick="deleteLocation('${loc.id}')" style="flex:1;background:#ef4444;color:#fff;border:none;border-radius:6px;padding:4px 8px;font-size:11px;font-weight:bold;">Xóa</button>
+              </div>
             </div>
           `)
           .addTo(markerGroup);
@@ -392,7 +473,17 @@
                 ${loc.address ? `<div class="text-xs text-gray-500 mt-0.5">${loc.address}</div>` : ''}
                 ${loc.note ? `<div class="text-xs text-amber-600 mt-0.5"><i class="fa-solid fa-note-sticky mr-1"></i>${loc.note}</div>` : ''}
               </div>
-              ${loc.delivered ? '<span class="text-green-600 font-bold text-xs whitespace-nowrap">✓ Xong</span>' : ''}
+              <div class="flex flex-col items-end gap-1.5">
+                <div class="flex gap-1">
+                  <button onclick="openEditModal('${loc.id}')" class="bg-blue-50 text-blue-600 px-2 py-1 rounded text-xs" title="Sửa">
+                    <i class="fa-solid fa-pen"></i>
+                  </button>
+                  <button onclick="deleteLocation('${loc.id}')" class="bg-red-50 text-red-600 px-2 py-1 rounded text-xs" title="Xóa">
+                    <i class="fa-solid fa-trash"></i>
+                  </button>
+                </div>
+                ${loc.delivered ? '<span class="text-green-600 font-bold text-[10px] whitespace-nowrap">✓ Xong</span>' : ''}
+              </div>
             </div>
           `;
         }).join('');
@@ -437,7 +528,6 @@
       return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
     }
 
-    // Thuật toán 2-opt gỡ các đoạn đường bị cắt chéo/đi vòng
     function optimize2Opt(startPt, route) {
       if (route.length < 3) return route;
       const totalDist = (arr) => {
@@ -473,7 +563,6 @@
       const pool = locations.filter(l => selectedIds.has(l.id) && !l.delivered);
       if (pool.length < 1) return alert('Hãy mở "Tuyến / DS", chọn khu vực và tích ít nhất 1 cửa hàng có đơn hôm nay.');
 
-      // 1. Lấy vị trí hiện tại làm điểm xuất phát
       let startPoint = null;
       if (driverMarker) {
         const ll = driverMarker.getLatLng();
@@ -488,7 +577,6 @@
         } catch (e) {}
       }
 
-      // 2. Nearest Neighbor: gần bạn nhất là #1
       const remaining = [...pool];
       let sorted = [];
       let currentPos = startPoint || { lat: remaining[0].lat, lng: remaining[0].lng };
@@ -503,10 +591,8 @@
         currentPos = { lat: nextStop.lat, lng: nextStop.lng };
       }
 
-      // 3. Chạy 2-opt gỡ đường cắt chéo
       orderedRoute = optimize2Opt(startPoint || sorted[0], sorted);
 
-      // 4. Vẽ lộ trình thực tế trên mặt đường (tự chia cụm nếu > 25 điểm để không lỗi OSRM)
       const routePoints = startPoint
         ? [startPoint, ...orderedRoute.map(p => ({ lat: p.lat, lng: p.lng }))]
         : orderedRoute.map(p => ({ lat: p.lat, lng: p.lng }));
