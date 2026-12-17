@@ -52,7 +52,10 @@
 
   <!-- Bản đồ -->
   <div id="map"></div>
-
+<!-- Nút định vị vị trí hiện tại -->
+  <button onclick="centerOnMyLocation()" class="fixed right-3 bottom-32 z-20 bg-white text-blue-600 w-11 h-11 rounded-full shadow-lg flex items-center justify-center text-lg border border-gray-200" title="Vị trí của tôi">
+    <i class="fa-solid fa-location-crosshairs"></i>
+  </button>
   <!-- Cụm nút dưới cùng -->
   <div class="fixed bottom-4 left-3 right-3 z-20 flex flex-col gap-2">
     <div class="flex gap-2">
@@ -149,6 +152,24 @@
 
       setTimeout(() => { map.invalidateSize(); }, 500);
       initSupabase();
+      centerOnMyLocation();
+    }
+
+    function centerOnMyLocation() {
+      if (!navigator.geolocation) return;
+      navigator.geolocation.getCurrentPosition(pos => {
+        const { latitude: lat, longitude: lng } = pos.coords;
+        if (!driverMarker) {
+          driverMarker = L.circleMarker([lat, lng], {
+            radius: 8, fillColor: '#ef4444', color: '#fff', weight: 3, fillOpacity: 1
+          }).addTo(map);
+        } else {
+          driverMarker.setLatLng([lat, lng]);
+        }
+        map.setView([lat, lng], 16);
+      }, err => {
+        console.warn('GPS error:', err.message);
+      }, { enableHighAccuracy: true, timeout: 10000 });
     }
 
     function initSupabase() {
