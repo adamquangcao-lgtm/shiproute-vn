@@ -739,7 +739,7 @@
       });
     }
 
-    // 2. Máy Admin tải & vẽ vị trí tất cả Tài xế (xe xanh) và Sale (chấm cam) lên bản đồ
+    // 2. Máy Admin tải & vẽ vị trí (tự đổi màu xám nếu mất tín hiệu quá 60 giây)
     async function loadAndShowStaffForAdmin() {
       if (!supabaseClient || userRole !== 'admin' || !map) return;
 
@@ -749,23 +749,37 @@
 
       if (error || !staff) return;
 
+      const now = Date.now();
+
       staff.forEach(s => {
         const isDriver = s.role === 'driver';
         const iconEmoji = isDriver ? '🚚' : '👤';
-        const bgColor = isDriver ? '#1d4ed8' : '#ea580c'; // Xanh dương cho Tài xế, Cam cho Sale
         const roleText = isDriver ? 'Tài xế' : 'Nhân viên Sale';
-        const updatedTime = new Date(s.updated_at).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-        const popupHtml = `<b>${iconEmoji} ${s.full_name}</b><br/><span style="font-size:11px;color:#555;">${roleText} • Cập nhật: ${updatedTime}</span>`;
+
+        const updatedDate = new Date(s.updated_at);
+        const diffSeconds = Math.floor((now - updatedDate.getTime()) / 1000);
+        const isOffline = diffSeconds > 60; // Quá 60 giây không gửi GPS -> coi như đã tắt app
+
+        const bgColor = isOffline ? '#9ca3af' : (isDriver ? '#1d4ed8' : '#ea580c'); // Xám nếu Offline
+        const opacity = isOffline ? '0.65' : '1';
+        const statusText = isOffline
+          ? `<span style="color:#dc2626;font-weight:bold;">● Ngoại tuyến</span> (${Math.floor(diffSeconds / 60)} phút trước)`
+          : `<span style="color:#16a34a;font-weight:bold;">● Đang hoạt động</span>`;
+
+        const updatedTime = updatedDate.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+        const popupHtml = `<b>${iconEmoji} ${s.full_name}</b><br/><span style="font-size:11px;color:#555;">${roleText} • ${statusText}<br/>Cập nhật cuối: ${updatedTime}</span>`;
+
+        const iconHtml = `<div style="background:${bgColor};opacity:${opacity};color:#fff;width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,0.4);font-size:14px;">${iconEmoji}</div>`;
+        const staffIcon = L.divIcon({
+          html: iconHtml,
+          className: '',
+          iconSize: [30, 30],
+          iconAnchor: [15, 15]
+        });
 
         if (staffMarkers[s.user_id]) {
-          staffMarkers[s.user_id].setLatLng([s.lat, s.lng]).setPopupContent(popupHtml);
+          staffMarkers[s.user_id].setLatLng([s.lat, s.lng]).setIcon(staffIcon).setPopupContent(popupHtml);
         } else {
-          const staffIcon = L.divIcon({
-            html: `<div style="background:${bgColor};color:#fff;width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,0.4);font-size:14px;">${iconEmoji}</div>`,
-            className: '',
-            iconSize: [30, 30],
-            iconAnchor: [15, 15]
-          });
           staffMarkers[s.user_id] = L.marker([s.lat, s.lng], { icon: staffIcon })
             .addTo(map)
             .bindPopup(popupHtml);
