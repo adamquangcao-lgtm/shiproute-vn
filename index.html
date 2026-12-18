@@ -293,6 +293,7 @@
     let arrivedShownIds = new Set(); // Tránh bật lặp lại nhiều lần cùng 1 điểm
 
     function saveTripOrder(id, field, val) {
+      if (userRole === 'sale') return;
       if (!tripOrders[id]) tripOrders[id] = { items: '', price: '' };
       tripOrders[id][field] = val.trim();
       localStorage.setItem('shiproute_trip_orders', JSON.stringify(tripOrders));
@@ -331,7 +332,10 @@
       } else {
         fixedWrap.classList.add('hidden');
       }
-
+      const skipBtn = document.querySelector('#arrivalModal button[onclick="skipFromArrival()"]');
+      const doneBtn = document.querySelector('#arrivalModal button[onclick="confirmDeliveredFromArrival()"]');
+      if (skipBtn) skipBtn.style.display = userRole === 'sale' ? 'none' : 'inline-block';
+      if (doneBtn) doneBtn.style.display = userRole === 'sale' ? 'none' : 'block';
       document.getElementById('arrivalModal').classList.remove('hidden');
       playSuccessBeep();
     }
@@ -396,6 +400,7 @@
 
     // Đẩy điểm khách vắng/đóng cửa xuống cuối tuyến & ghi lý do vào lịch sử
     function skipCurrentStop() {
+      if (userRole === 'sale') return alert('Nhân viên Sale không có quyền Hẹn lại.');
       const nextIdx = orderedRoute.findIndex(l => !l.delivered);
       if (nextIdx === -1) return;
       const loc = orderedRoute[nextIdx];
@@ -1032,7 +1037,7 @@
           const orderIdx = orderedRoute.findIndex(r => r.id === loc.id);
           return `
             <div class="border rounded-xl p-2.5 flex items-start gap-2.5 ${loc.delivered ? 'bg-green-50 border-green-200' : 'bg-white'}">
-              <input type="checkbox" class="mt-1 w-4 h-4 accent-orange-500" ${selectedIds.has(loc.id) ? 'checked' : ''} onchange="toggleSelect('${loc.id}')" />
+              <input type="checkbox" ${userRole === 'sale' ? 'disabled' : ''} class="mt-1 w-4 h-4 accent-orange-500" ${selectedIds.has(loc.id) ? 'checked' : ''} onchange="toggleSelect('${loc.id}')" />
               <div class="flex-1 min-w-0">
                 <div class="flex items-center gap-1.5">
                   ${orderIdx !== -1 ? `<span class="bg-orange-500 text-white text-[10px] font-bold px-1.5 rounded-full">#${orderIdx + 1}</span>` : ''}
@@ -1044,7 +1049,7 @@
                 </div>
                 ${loc.address ? `<div class="text-xs text-gray-500 mt-0.5">${loc.address}</div>` : ''}
                 ${loc.note ? `<div class="text-xs text-amber-600 mt-0.5"><i class="fa-solid fa-note-sticky mr-1"></i>${loc.note}</div>` : ''}
-                ${selectedIds.has(loc.id) ? `
+                ${userRole !== 'sale' && selectedIds.has(loc.id) ? `
                   <div class="mt-1.5 space-y-1 bg-amber-50/70 p-1.5 rounded-lg border border-amber-200">
                     <textarea rows="2" onchange="saveTripOrder('${loc.id}', 'items', this.value)" placeholder="Chủng loại & SL (VD: Loại 1: 2, Loại 2: 3, Loại 3: 1)..." class="w-full border border-amber-300 bg-white rounded px-2 py-1 text-[11px] text-gray-900">${((tripOrders[loc.id]?.items) || '').replace(/</g, '&lt;')}</textarea>
                     <input type="text" value="${((tripOrders[loc.id]?.price) || '').replace(/"/g, '&quot;')}" onchange="saveTripOrder('${loc.id}', 'price', this.value)" placeholder="Giá tiền cần thu (VD: 450.000đ hoặc Đã CK)..." class="w-full border border-emerald-300 bg-white rounded px-2 py-1 text-[11px] font-bold text-emerald-700" />
@@ -1317,6 +1322,7 @@
     }
 
     function markCurrentDelivered() {
+      if (userRole === 'sale') return alert('Nhân viên Sale không có quyền tích Đã giao.');
       const next = orderedRoute.find(l => !l.delivered);
       if (next) {
         recordDelivery(next, 'manual');
