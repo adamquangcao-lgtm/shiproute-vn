@@ -207,6 +207,17 @@
         <input id="cfgSupaKey" type="password" placeholder="sb_publishable_... hoặc eyJ..." class="w-full border rounded-lg px-3 py-2 text-xs mt-1" />
       </div>
       <div>
+        <label class="text-xs font-semibold text-gray-600">Vai trò trên máy này</label>
+        <select id="cfgRole" class="w-full border rounded-lg px-3 py-2 text-xs mt-1 font-semibold">
+          <option value="driver">Tài xế giao hàng (Đầy đủ tính năng)</option>
+          <option value="sale">Nhân viên Sale (Chỉ thêm & sửa điểm)</option>
+        </select>
+      </div>
+      <div>
+        <label class="text-xs font-semibold text-gray-600">Tên người dùng / Mã xe</label>
+        <input id="cfgUserName" type="text" placeholder="VD: Anh Nam - EC Van 1 hoặc Sale Lan" class="w-full border rounded-lg px-3 py-2 text-xs mt-1" />
+      </div>
+      <div>
         <label class="text-xs font-semibold text-gray-600">Bán kính tự tích xanh (mét)</label>
         <input id="cfgRadius" type="number" value="5" class="w-full border rounded-lg px-3 py-2 text-xs mt-1" />
         <p class="text-[10px] text-gray-400 mt-1">Gợi ý: 5m chuẩn xác nhưng phụ thuộc sóng GPS; nếu đi nhanh có thể để 10–15m.</p>
@@ -606,6 +617,7 @@
     }
 
     async function deleteLocation(id) {
+      if (userRole === 'sale') return alert('Chế độ Nhân viên Sale không có quyền xóa cửa hàng.');
       const loc = locations.find(l => l.id === id);
       if (!loc) return;
       if (!confirm(`Bạn có chắc muốn xóa "${loc.name}" khỏi danh sách?`)) return;
@@ -642,7 +654,8 @@
         name: loc.name,
         zone: loc.zone || 'Chưa phân loại',
         delivered_at: new Date().toISOString(),
-        method: method
+        method: method,
+        driver: userName || 'Tài xế'
       };
       deliveryHistory.unshift(entry);
       if (deliveryHistory.length > 1000) deliveryHistory = deliveryHistory.slice(0, 1000);
@@ -1107,10 +1120,35 @@
     }
 
     function togglePanel() { document.getElementById('listPanel').classList.toggle('hidden'); }
+    let userRole = localStorage.getItem('cfg_role') || 'driver';
+    let userName = localStorage.getItem('cfg_user_name') || '';
+
+    function applyRolePermissions() {
+      const isSale = userRole === 'sale';
+      // Nếu là Sale: ẩn nút Vẽ lộ trình và Bắt đầu giao hàng để tránh bấm nhầm
+      const gpsBtn = document.getElementById('gpsBtn');
+      const optBtn = document.querySelector('button[onclick="optimizeRoute()"]');
+      if (gpsBtn) gpsBtn.style.display = isSale ? 'none' : 'flex';
+      if (optBtn) optBtn.style.display = isSale ? 'none' : 'flex';
+      // Ẩn thanh chỉ đường HUD nếu đang ở chế độ Sale
+      if (isSale) {
+        const hud = document.getElementById('navHud');
+        if (hud) hud.classList.add('hidden');
+      }
+      // Hiển thị tên vai trò ở thanh trạng thái
+      const statusEl = document.getElementById('statusText');
+      if (statusEl) {
+        const roleLabel = isSale ? 'Chế độ Sale (Chỉ đánh dấu)' : (userName ? `Tài xế: ${userName}` : 'Tài xế giao hàng');
+        statusEl.innerText = `${roleLabel} • Đã kết nối`;
+      }
+    }
+
     function openSettings() {
       document.getElementById('cfgSupaUrl').value = localStorage.getItem('cfg_supa_url') || '';
       document.getElementById('cfgSupaKey').value = localStorage.getItem('cfg_supa_key') || '';
       document.getElementById('cfgRadius').value = geofenceRadius;
+      document.getElementById('cfgRole').value = userRole;
+      document.getElementById('cfgUserName').value = userName;
       document.getElementById('settingsModal').classList.remove('hidden');
     }
     function closeSettings() { document.getElementById('settingsModal').classList.add('hidden'); }
@@ -1118,10 +1156,13 @@
       localStorage.setItem('cfg_supa_url', document.getElementById('cfgSupaUrl').value.trim());
       localStorage.setItem('cfg_supa_key', document.getElementById('cfgSupaKey').value.trim());
       localStorage.setItem('cfg_radius', document.getElementById('cfgRadius').value.trim() || '5');
+      localStorage.setItem('cfg_role', document.getElementById('cfgRole').value);
+      localStorage.setItem('cfg_user_name', document.getElementById('cfgUserName').value.trim());
       location.reload();
     }
 
     initMap();
+    applyRolePermissions();
   </script>
 </body>
 </html>
