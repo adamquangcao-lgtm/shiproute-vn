@@ -678,6 +678,7 @@
       document.getElementById('authScreen').classList.add('hidden');
       applyRolePermissions();
       loadLocations();
+      startLiveTrackingSystem();
     }
 
     async function handleLogin() {
@@ -713,6 +714,82 @@
     async function handleLogout() {
       if (supabaseClient) await supabaseClient.auth.signOut();
       location.reload();
+    }
+    // --- THEO DÕI VỊ TRÍ TÀI XẾ & SALE THỜI GIAN THỰC (CHỈ ADMIN XEM) ---
+    let staffMarkers = {}; // Lưu các biểu tượng trên bản đồ của Admin
+    let lastLocSent = 0;
+
+    // 1. Máy của Tài xế và Sale tự gửi tọa độ lên Supabase (10 giây/lần)
+    async function sendMyLocationToSupabase(lat, lng) {
+      if (!supabaseClient || (userRole !== 'driver' && userRole !== 'sale')) return;
+      const now = Date.now();
+      if (now - lastLocSent < 10000) return; // Cách nhau ít nhất 10 giây
+      lastLocSent = now;
+
+      const { data: { session } } = await supabaseClient.auth.getSession();
+      if (!session) return;
+
+      await supabaseClient.from('user_locations').upsert({
+        user_id: session.user.id,
+        full_name: userName || (userRole === 'driver' ? 'Tài xế' : 'Sale'),
+        role: userRole,
+        lat: lat,
+        lng: lng,
+        updated_at: new Date().toISOString()
+      });
+    }
+
+    // 2. Máy Admin tải & vẽ vị trí tất cả Tài xế (xe xanh) và Sale (chấm cam) lên bản đồ
+    async function loadAndShowStaffForAdmin() {
+      if (!supabaseClient || userRole !== 'admin' || !map) return;
+
+      const { data: staff, error } = await supabaseClient
+        .from('user_locations')
+        .select('*');
+
+      if (error || !staff) return;
+
+      staff.forEach(s => {
+        const isDriver = s.role === 'driver';
+        const iconEmoji = isDriver ? '🚚' : '👤';
+        const bgColor = isDriver ? '#1d4ed8' : '#ea580c'; // Xanh dương cho Tài xế, Cam cho Sale
+        const roleText = isDriver ? 'Tài xế' : 'Nhân viên Sale';
+        const updatedTime = new Date(s.updated_at).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+        const popupHtml = `<b>${iconEmoji} ${s.full_name}</b><br/><span style="font-size:11px;color:#555;">${roleText} • Cập nhật: ${updatedTime}</span>`;
+
+        if (staffMarkers[s.user_id]) {
+          staffMarkers[s.user_id].setLatLng([s.lat, s.lng]).setPopupContent(popupHtml);
+        } else {
+          const staffIcon = L.divIcon({
+            html: `<div style="background:${bgColor};color:#fff;width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,0.4);font-size:14px;">${iconEmoji}</div>`,
+            className: '',
+            iconSize: [30, 30],
+            iconAnchor: [15, 15]
+          });
+          staffMarkers[s.user_id] = L.marker([s.lat, s.lng], { icon: staffIcon })
+            .addTo(map)
+            .bindPopup(popupHtml);
+        }
+      });
+    }
+
+    // 3. Khởi động vòng lặp theo dõi trên máy Admin & gửi vị trí trên máy Sale/Tài xế
+    function startLiveTrackingSystem() {
+      if (userRole === 'admin') {
+        loadAndShowStaffForAdmin();
+        setInterval(loadAndShowStaffForAdmin, 10000); // Tự làm mới mỗi 10 giây
+      } else if (userRole === 'driver' || userRole === 'sale') {
+        // Tự động gửi vị trí khi đang mở app (cả với Sale dù Sale không bấm nút Giao hàng)
+        if (navigator.geolocation) {
+          navigator.geolocation.watchPosition(
+            (pos) => {
+              sendMyLocationToSupabase(pos.coords.latitude, pos.coords.longitude);
+            },
+            () => {},
+            { enableHighAccuracy: true, maximumAge: 5000, timeout: 10000 }
+          );
+        }
+      }
     }
     async function loadLocations() {
       if (!supabaseClient) return;
