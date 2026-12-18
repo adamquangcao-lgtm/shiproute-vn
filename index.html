@@ -514,6 +514,10 @@
         updateDriverDot(lat, lng, heading);
         const dist = Math.round(calcDistMeters(lat, lng, next.lat, next.lng));
         document.getElementById('nextStopDist').innerText = `Cách ${dist}m (Tự tích xanh khi ≤ ${geofenceRadius}m)`;
+        if (dist <= Math.max(geofenceRadius, 20) && !arrivedShownIds.has(next.id)) {
+          arrivedShownIds.add(next.id);
+          showArrivalModal(next);
+        }
         if (dist <= geofenceRadius) {
           recordDelivery(next, 'auto');
           renderAll();
@@ -883,7 +887,9 @@
           const timeStr = dt.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) + ' - ' + dt.toLocaleDateString('vi-VN');
           const badge = h.method === 'auto'
             ? '<span class="text-[10px] bg-emerald-50 text-emerald-700 px-1.5 py-0.5 rounded font-semibold">Tự động GPS</span>'
-            : '<span class="text-[10px] bg-blue-50 text-blue-700 px-1.5 py-0.5 rounded font-semibold">Tích tay</span>';
+            : (h.method === 'skip'
+              ? '<span class="text-[10px] bg-amber-50 text-amber-700 px-1.5 py-0.5 rounded font-semibold">Hẹn lại</span>'
+              : '<span class="text-[10px] bg-blue-50 text-blue-700 px-1.5 py-0.5 rounded font-semibold">Tích tay</span>');
           return `
             <div class="border rounded-xl p-2.5 flex items-center justify-between bg-white">
               <div class="min-w-0 pr-2">
