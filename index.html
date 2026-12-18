@@ -658,7 +658,7 @@
         await supabaseClient.auth.signOut();
         document.getElementById('authScreen').classList.remove('hidden');
         const errEl = document.getElementById('loginError');
-        errEl.innerText = 'Tài khoản đã bị khóa hoặc chưa được Admin cấp quyền.';
+        errEl.innerText = error ? ('Lỗi DB: ' + error.message) : 'Không tìm thấy hồ sơ hoặc is_active = false';
         errEl.classList.remove('hidden');
         return;
       }
