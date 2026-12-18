@@ -673,7 +673,7 @@
       populateZoneSuggestions();
       document.getElementById('modalTitle').innerText = 'Chỉnh sửa điểm giao hàng';
       document.getElementById('gpsAccuracyBadge').classList.add('hidden');
-      document.getElementById('deleteInModalBtn').classList.remove('hidden');
+      document.getElementById('deleteInModalBtn').classList.toggle('hidden', userRole === 'sale');
       document.getElementById('dragFromModalBtn').classList.remove('hidden');
       document.getElementById('inpName').value = loc.name || '';
       document.getElementById('inpZone').value = loc.zone || '';
@@ -986,7 +986,7 @@
               <div style="display:flex;gap:5px;margin-top:8px;">
                 <button onclick="openEditModal('${loc.id}')" style="flex:1;background:#2563eb;color:#fff;border:none;border-radius:6px;padding:4px 6px;font-size:11px;font-weight:bold;">Sửa</button>
                 <button onclick="startDragLocation('${loc.id}')" style="flex:1;background:#d97706;color:#fff;border:none;border-radius:6px;padding:4px 6px;font-size:11px;font-weight:bold;">Kéo ghim</button>
-                <button onclick="deleteLocation('${loc.id}')" style="flex:1;background:#ef4444;color:#fff;border:none;border-radius:6px;padding:4px 6px;font-size:11px;font-weight:bold;">Xóa</button>
+                ${userRole !== 'sale' ? `<button onclick="deleteLocation('${loc.id}')" style="flex:1;background:#ef4444;color:#fff;border:none;border-radius:6px;padding:4px 6px;font-size:11px;font-weight:bold;">Xóa</button>` : ''}
               </div>
             </div>
           `)
@@ -1054,7 +1054,7 @@
               <div class="flex flex-col items-end gap-1.5">
                 <div class="flex gap-1">
                   <button onclick="openEditModal('${loc.id}')" class="bg-blue-50 text-blue-600 px-2 py-1 rounded text-xs" title="Sửa"><i class="fa-solid fa-pen"></i></button>
-                  <button onclick="deleteLocation('${loc.id}')" class="bg-red-50 text-red-600 px-2 py-1 rounded text-xs" title="Xóa"><i class="fa-solid fa-trash"></i></button>
+                  ${userRole !== 'sale' ? `<button onclick="deleteLocation('${loc.id}')" class="bg-red-50 text-red-600 px-2 py-1 rounded text-xs" title="Xóa"><i class="fa-solid fa-trash"></i></button>` : ''}
                 </div>
                 ${loc.delivered ? '<span class="text-green-600 font-bold text-[10px] whitespace-nowrap">✓ Xong</span>' : ''}
               </div>
@@ -1330,6 +1330,8 @@
     let userName = localStorage.getItem('cfg_user_name') || '';
 
     function applyRolePermissions() {
+      const histBtn = document.querySelector('button[onclick="openHistory()"]');
+      if (histBtn) histBtn.style.display = isSale ? 'none' : 'inline-block';
       const isSale = userRole === 'sale';
       // Nếu là Sale: ẩn nút Vẽ lộ trình và Bắt đầu giao hàng để tránh bấm nhầm
       const gpsBtn = document.getElementById('gpsBtn');
