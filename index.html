@@ -696,7 +696,7 @@
       btn.innerText = 'Đăng nhập';
 
       if (error) {
-        errEl.innerText = 'Sai User ID hoặc mật khẩu.';
+        errEl.innerText = 'Lỗi: ' + error.message;
         errEl.classList.remove('hidden');
         return;
       }
