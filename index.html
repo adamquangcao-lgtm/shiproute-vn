@@ -739,7 +739,7 @@
       });
     }
 
-    // 2. Máy Admin tải & vẽ vị trí (tự đổi màu xám nếu mất tín hiệu quá 60 giây)
+    // 2. Máy Admin tải & vẽ vị trí (xám nếu Offline > 1 phút, tự ẩn hẳn nếu > 10 phút)
     async function loadAndShowStaffForAdmin() {
       if (!supabaseClient || userRole !== 'admin' || !map) return;
 
@@ -752,15 +752,24 @@
       const now = Date.now();
 
       staff.forEach(s => {
+        const updatedDate = new Date(s.updated_at);
+        const diffSeconds = Math.floor((now - updatedDate.getTime()) / 1000);
+
+        // Nếu tắt app quá 10 phút (600 giây) -> Xóa biểu tượng khỏi bản đồ của Admin
+        if (diffSeconds > 600) {
+          if (staffMarkers[s.user_id]) {
+            map.removeLayer(staffMarkers[s.user_id]);
+            delete staffMarkers[s.user_id];
+          }
+          return; // Bỏ qua, không vẽ người này nữa
+        }
+
         const isDriver = s.role === 'driver';
         const iconEmoji = isDriver ? '🚚' : '👤';
         const roleText = isDriver ? 'Tài xế' : 'Nhân viên Sale';
 
-        const updatedDate = new Date(s.updated_at);
-        const diffSeconds = Math.floor((now - updatedDate.getTime()) / 1000);
-        const isOffline = diffSeconds > 60; // Quá 60 giây không gửi GPS -> coi như đã tắt app
-
-        const bgColor = isOffline ? '#9ca3af' : (isDriver ? '#1d4ed8' : '#ea580c'); // Xám nếu Offline
+        const isOffline = diffSeconds > 60; // Quá 60 giây -> màu xám
+        const bgColor = isOffline ? '#9ca3af' : (isDriver ? '#1d4ed8' : '#ea580c');
         const opacity = isOffline ? '0.65' : '1';
         const statusText = isOffline
           ? `<span style="color:#dc2626;font-weight:bold;">● Ngoại tuyến</span> (${Math.floor(diffSeconds / 60)} phút trước)`
