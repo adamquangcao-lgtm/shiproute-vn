@@ -1439,21 +1439,29 @@
       const isSale = userRole === 'sale';
       const histBtn = document.querySelector('button[onclick="openHistory()"]');
       if (histBtn) histBtn.style.display = isSale ? 'none' : 'inline-block';
+
       // Nếu là Sale: ẩn nút Vẽ lộ trình và Bắt đầu giao hàng để tránh bấm nhầm
       const gpsBtn = document.getElementById('gpsBtn');
       const optBtn = document.querySelector('button[onclick="optimizeRoute()"]');
       if (gpsBtn) gpsBtn.style.display = isSale ? 'none' : 'flex';
       if (optBtn) optBtn.style.display = isSale ? 'none' : 'flex';
+
       // Ẩn thanh chỉ đường HUD nếu đang ở chế độ Sale
       if (isSale) {
         const hud = document.getElementById('navHud');
         if (hud) hud.classList.add('hidden');
       }
-      // Hiển thị tên vai trò ở thanh trạng thái
+
+      // Hiển thị tên vai trò rõ ràng ở góc trái trên cùng (tách riêng Quản lý, Tài xế, Sale)
       const statusEl = document.getElementById('statusText');
       if (statusEl) {
-        const roleLabel = isSale ? 'Chế độ Sale (Chỉ đánh dấu)' : (userName ? `Tài xế: ${userName}` : 'Tài xế giao hàng');
-        statusEl.innerText = `${roleLabel} • Đã kết nối`;
+        if (userRole === 'admin') {
+          statusEl.innerText = `${userName || 'Quản lý'} • Đã kết nối`;
+        } else if (userRole === 'driver') {
+          statusEl.innerText = `${userName || 'Tài xế'} • Đã kết nối`;
+        } else {
+          statusEl.innerText = `Nhân viên Sale: ${userName || ''}`.trim();
+        }
       }
     }
 
