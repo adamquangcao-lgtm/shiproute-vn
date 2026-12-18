@@ -29,7 +29,26 @@
   </style>
 </head>
 <body class="bg-gray-100">
-
+<!-- Màn hình Đăng nhập bằng User ID ngắn gọn -->
+  <div id="authScreen" class="fixed inset-0 z-[100] bg-blue-700 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl w-full max-w-sm p-6 shadow-2xl space-y-4">
+      <div class="text-center">
+        <div class="w-12 h-12 bg-blue-100 text-blue-700 rounded-full flex items-center justify-center mx-auto mb-2 text-xl">
+          <i class="fa-solid fa-truck-fast"></i>
+        </div>
+        <h2 class="font-bold text-lg text-gray-800">ShipRoute VN</h2>
+        <p class="text-xs text-gray-500">Đăng nhập bằng User ID do Admin cấp</p>
+      </div>
+      <div class="space-y-2.5">
+        <input id="loginUserId" type="text" autocapitalize="none" placeholder="User ID (VD: sale1, taixe1, admin)" class="w-full border rounded-xl px-3.5 py-2.5 text-sm font-semibold" />
+        <input id="loginPassword" type="password" placeholder="Mật khẩu" class="w-full border rounded-xl px-3.5 py-2.5 text-sm" />
+      </div>
+      <p id="loginError" class="hidden text-xs text-red-600 font-semibold text-center"></p>
+      <button onclick="handleLogin()" id="loginBtn" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-2.5 rounded-xl text-sm shadow">
+        Đăng nhập
+      </button>
+    </div>
+  </div>
   <!-- Thanh tiêu đề -->
   <div class="fixed top-0 left-0 right-0 z-20 bg-blue-700 text-white px-3 py-2.5 flex items-center justify-between shadow-md">
     <div class="min-w-0 pr-2">
@@ -269,6 +288,9 @@
         <input id="cfgRadius" type="number" value="5" class="w-full border rounded-lg px-3 py-2 text-xs mt-1" />
         <p class="text-[10px] text-gray-400 mt-1">Gợi ý: 5m chuẩn xác nhưng phụ thuộc sóng GPS; nếu đi nhanh có thể để 10–15m.</p>
       </div>
+      <button onclick="handleLogout()" class="w-full bg-red-50 text-red-600 border border-red-200 py-2 rounded-lg font-semibold text-xs">
+        <i class="fa-solid fa-right-from-bracket mr-1"></i>Đăng xuất tài khoản
+      </button>
       <div class="flex gap-2 pt-2">
         <button onclick="closeSettings()" class="flex-1 bg-gray-100 text-gray-700 py-2 rounded-lg font-semibold text-sm">Đóng</button>
         <button onclick="saveSettings()" class="flex-1 bg-blue-600 text-white py-2 rounded-lg font-semibold text-sm">Lưu & Tải lại</button>
@@ -610,7 +632,7 @@
       if (url && key && window.supabase) {
         supabaseClient = window.supabase.createClient(url, key);
         document.getElementById('statusText').innerText = 'Đã kết nối Supabase • Tự lưu tuyến';
-        loadLocations();
+        checkAuthAndStart();
       } else {
         document.getElementById('statusText').innerText = 'Chế độ cục bộ • Bấm bánh răng để gắn Supabase';
         const saved = localStorage.getItem('local_locations');
@@ -619,7 +641,72 @@
         renderAll();
       }
     }
+    async function checkAuthAndStart() {
+      const { data: { session } } = await supabaseClient.auth.getSession();
+      if (!session) {
+        document.getElementById('authScreen').classList.remove('hidden');
+        return;
+      }
 
+      const { data: profile, error } = await supabaseClient
+        .from('profiles')
+        .select('full_name, role, is_active')
+        .eq('id', session.user.id)
+        .single();
+
+      if (error || !profile || !profile.is_active) {
+        await supabaseClient.auth.signOut();
+        document.getElementById('authScreen').classList.remove('hidden');
+        const errEl = document.getElementById('loginError');
+        errEl.innerText = 'Tài khoản đã bị khóa hoặc chưa được Admin cấp quyền.';
+        errEl.classList.remove('hidden');
+        return;
+      }
+
+      userRole = profile.role;
+      userName = profile.full_name;
+      localStorage.setItem('cfg_role', userRole);
+      localStorage.setItem('cfg_user_name', userName);
+
+      document.getElementById('authScreen').classList.add('hidden');
+      applyRolePermissions();
+      loadLocations();
+    }
+
+    async function handleLogin() {
+      const rawId = document.getElementById('loginUserId').value.trim().toLowerCase();
+      const password = document.getElementById('loginPassword').value;
+      const errEl = document.getElementById('loginError');
+      const btn = document.getElementById('loginBtn');
+      errEl.classList.add('hidden');
+
+      if (!rawId || !password) {
+        errEl.innerText = 'Vui lòng nhập đầy đủ User ID và Mật khẩu.';
+        errEl.classList.remove('hidden');
+        return;
+      }
+
+      // Tự ghép đuôi @shiproute.local nếu người dùng chỉ gõ ID ngắn
+      const email = rawId.includes('@') ? rawId : `${rawId}@shiproute.local`;
+
+      btn.disabled = true;
+      btn.innerText = 'Đang đăng nhập...';
+      const { error } = await supabaseClient.auth.signInWithPassword({ email, password });
+      btn.disabled = false;
+      btn.innerText = 'Đăng nhập';
+
+      if (error) {
+        errEl.innerText = 'Sai User ID hoặc mật khẩu.';
+        errEl.classList.remove('hidden');
+        return;
+      }
+      checkAuthAndStart();
+    }
+
+    async function handleLogout() {
+      if (supabaseClient) await supabaseClient.auth.signOut();
+      location.reload();
+    }
     async function loadLocations() {
       if (!supabaseClient) return;
       const { data, error } = await supabaseClient.from('locations').select('*').order('created_at', { ascending: false });
