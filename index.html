@@ -531,12 +531,18 @@
       }, () => {}, { enableHighAccuracy: true, timeout: 6000, maximumAge: 0 });
     }
 
-    document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'visible') {
-        if (watchId !== null) requestWakeLock();
-        checkGeofenceImmediately();
+    function refreshViewOnReturn() {
+      if (map) {
+        setTimeout(() => { map.invalidateSize(true); }, 250);
       }
+      if (watchId !== null) requestWakeLock();
+      checkGeofenceImmediately();
+    }
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') refreshViewOnReturn();
     });
+    window.addEventListener('pageshow', refreshViewOnReturn);
 
     function initMap() {
       document.getElementById('radiusLabel').innerText = geofenceRadius;
@@ -950,7 +956,7 @@
 
       // Chỉ dẫn đường TỪ VỊ TRÍ HIỆN TẠI -> DUY NHẤT ĐIỂM TIẾP THEO (#nextIdx + 1)
       const gmapsUrl = `https://www.google.com/maps/dir/?api=1${originParam}&destination=${next.lat},${next.lng}&travelmode=driving&dir_action=navigate`;
-      window.open(gmapsUrl, '_blank');
+      window.location.href = gmapsUrl;
     }
 
     function renderAll() {
