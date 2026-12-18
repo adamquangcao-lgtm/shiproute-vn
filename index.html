@@ -1330,9 +1330,9 @@
     let userName = localStorage.getItem('cfg_user_name') || '';
 
     function applyRolePermissions() {
+      const isSale = userRole === 'sale';
       const histBtn = document.querySelector('button[onclick="openHistory()"]');
       if (histBtn) histBtn.style.display = isSale ? 'none' : 'inline-block';
-      const isSale = userRole === 'sale';
       // Nếu là Sale: ẩn nút Vẽ lộ trình và Bắt đầu giao hàng để tránh bấm nhầm
       const gpsBtn = document.getElementById('gpsBtn');
       const optBtn = document.querySelector('button[onclick="optimizeRoute()"]');
