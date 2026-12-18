@@ -74,10 +74,14 @@
         </div>
         <div id="nextStopName" class="font-bold text-sm truncate mt-0.5">--</div>
         <div id="nextStopDist" class="text-xs text-emerald-100">Đang tính khoảng cách...</div>
+        <div id="nextStopTripNote" class="text-[11px] text-amber-200 font-semibold truncate mt-0.5"></div>
       </div>
       <div class="flex flex-col gap-1">
         <button onclick="markCurrentDelivered()" class="bg-white text-emerald-800 font-bold px-3 py-1.5 rounded-lg text-xs whitespace-nowrap shadow">
           <i class="fa-solid fa-check mr-1"></i>Đã giao
+        </button>
+        <button onclick="skipCurrentStop()" class="bg-amber-500 text-white font-bold px-2.5 py-1 rounded-lg text-[11px] whitespace-nowrap shadow">
+          <i class="fa-solid fa-forward mr-1"></i>Hẹn lại
         </button>
       </div>
     </div>
@@ -241,6 +245,57 @@
     let orderedRoute = [];
     let deliveredIds = new Set();
     let deliveryHistory = JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]');
+    let tripNotes = JSON.parse(localStorage.getItem('shiproute_trip_notes') || '{}');
+
+    function saveTripNote(id, val) {
+      tripNotes[id] = val.trim();
+      localStorage.setItem('shiproute_trip_notes', JSON.stringify(tripNotes));
+      updateHud();
+    }
+
+    // Kêu "tít" & rung nhẹ khi tự tích xanh 5m để tài xế không cần nhìn màn hình
+    function playSuccessBeep() {
+      try {
+        if (navigator.vibrate) navigator.vibrate([150, 80, 150]);
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.value = 1000;
+        gain.gain.value = 0.15;
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        setTimeout(() => { osc.stop(); ctx.close(); }, 200);
+      } catch (e) {}
+    }
+
+    // Đẩy điểm khách vắng/đóng cửa xuống cuối tuyến & ghi lý do vào lịch sử
+    function skipCurrentStop() {
+      const nextIdx = orderedRoute.findIndex(l => !l.delivered);
+      if (nextIdx === -1) return;
+      const loc = orderedRoute[nextIdx];
+      const reason = prompt(`Khách "${loc.name}" chưa giao được. Nhập lý do (để trống = Khách vắng):`, 'Khách vắng / đóng cửa');
+      if (reason === null) return;
+
+      // Chuyển điểm này xuống cuối danh sách đang chạy
+      orderedRoute.splice(nextIdx, 1);
+      orderedRoute.push(loc);
+
+      deliveryHistory.unshift({
+        location_id: loc.id,
+        name: loc.name,
+        zone: loc.zone || 'Chưa phân loại',
+        delivered_at: new Date().toISOString(),
+        method: 'skip',
+        note: reason.trim() || 'Hẹn lại',
+        driver: (typeof userName !== 'undefined' && userName) ? userName : 'Tài xế'
+      });
+      localStorage.setItem(HISTORY_KEY, JSON.stringify(deliveryHistory));
+      saveRouteState();
+      renderAll();
+      updateHud();
+    }
     let historyFilter = 'today';
     let activeZoneFilter = 'Tất cả';
     let watchId = null;
@@ -647,6 +702,7 @@
     }
 
     async function recordDelivery(loc, method) {
+      if (method === 'auto') playSuccessBeep();
       loc.delivered = true;
       deliveredIds.add(loc.id);
       const entry = {
@@ -720,17 +776,19 @@
     function exportHistoryCSV() {
       const items = getFilteredHistory();
       if (items.length === 0) return alert('Không có dữ liệu để xuất.');
-      const header = 'Ten cua hang,Khu vuc,Thoi gian giao,Phuong thuc\n';
+      const header = 'Ten cua hang,Khu vuc,Tai xe,Thoi gian,Trang thai,Ghi chu\n';
       const rows = items.map(h => {
         const dt = new Date(h.delivered_at).toLocaleString('vi-VN').replace(/,/g, ' ');
-        const method = h.method === 'auto' ? 'Tu dong GPS' : 'Tich tay';
-        return `"${(h.name || '').replace(/"/g, '""')}","${(h.zone || '').replace(/"/g, '""')}","${dt}","${method}"`;
+        const status = h.method === 'auto' ? 'Da giao (Tu dong GPS)' : (h.method === 'skip' ? 'Hen lai / Khong thanh cong' : 'Da giao (Tich tay)');
+        const driver = h.driver || 'Tai xe';
+        const note = (h.note || tripNotes[h.location_id] || '').replace(/"/g, '""');
+        return `"${(h.name || '').replace(/"/g, '""')}","${(h.zone || '').replace(/"/g, '""')}","${driver}","${dt}","${status}","${note}"`;
       }).join('\n');
       const blob = new Blob(['\uFEFF' + header + rows], { type: 'text/csv;charset=utf-8;' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `lich-su-giao-hang-${historyFilter}.csv`;
+      a.download = `bao-cao-giao-hang-${historyFilter}.csv`;
       a.click();
       URL.revokeObjectURL(url);
     }
@@ -856,6 +914,7 @@
                 </div>
                 ${loc.address ? `<div class="text-xs text-gray-500 mt-0.5">${loc.address}</div>` : ''}
                 ${loc.note ? `<div class="text-xs text-amber-600 mt-0.5"><i class="fa-solid fa-note-sticky mr-1"></i>${loc.note}</div>` : ''}
+                ${selectedIds.has(loc.id) ? `<input type="text" value="${(tripNotes[loc.id] || '').replace(/"/g, '&quot;')}" onchange="saveTripNote('${loc.id}', this.value)" placeholder="Ghi nhanh chuyến này: VD 250k - 2 thùng..." class="mt-1 w-full border border-amber-300 bg-amber-50 rounded px-2 py-0.5 text-[11px] text-amber-900" />` : ''}
               </div>
               <div class="flex flex-col items-end gap-1.5">
                 <div class="flex gap-1">
@@ -898,6 +957,8 @@
     }
 
     function resetDelivered() {
+      tripNotes = {};
+      localStorage.removeItem('shiproute_trip_notes');
       locations.forEach(l => l.delivered = false);
       deliveredIds.clear();
       orderedRoute = [];
@@ -1060,6 +1121,7 @@
       hud.classList.remove('hidden');
       document.getElementById('nextStopOrder').innerText = nextIdx + 1;
       document.getElementById('nextStopName').innerText = `${next.name} (${next.zone})`;
+      document.getElementById('nextStopTripNote').innerText = tripNotes[next.id] ? `Đơn hôm nay: ${tripNotes[next.id]}` : '';
       const callBtn = document.getElementById('callNextBtn');
       if (next.phone) {
         callBtn.href = `tel:${next.phone}`;
