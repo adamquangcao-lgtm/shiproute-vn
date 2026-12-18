@@ -72,7 +72,7 @@
           <span>Điểm tiếp theo (#<span id="nextStopOrder">1</span>)</span>
           <span id="routeSummary" class="bg-emerald-800 px-1.5 py-0.5 rounded text-[10px]"></span>
         </div>
-        <div id="nextStopName" class="font-bold text-sm truncate mt-0.5">--</div>
+        <div id="nextStopName" onclick="const n = orderedRoute.find(l => !l.delivered); if(n) showArrivalModal(n);" class="font-bold text-sm truncate mt-0.5">--</div>
         <div id="nextStopDist" class="text-xs text-emerald-100">Đang tính khoảng cách...</div>
         <div id="nextStopTripNote" class="text-[11px] text-amber-200 font-semibold truncate mt-0.5"></div>
       </div>
@@ -199,6 +199,49 @@
   </div>
 
   <!-- Hộp thoại cài đặt Supabase -->
+  <!-- Bảng thông báo lớn khi ĐẾN ĐIỂM GIAO (Lấy đúng hàng & thu đúng tiền) -->
+  <div id="arrivalModal" class="hidden fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl w-full max-w-sm overflow-hidden shadow-2xl border-2 border-emerald-500">
+      <div class="bg-emerald-600 text-white px-4 py-3 flex items-center justify-between">
+        <div>
+          <div class="text-[11px] uppercase tracking-wider text-emerald-100 font-bold">Đã đến điểm giao #<span id="arrOrder">1</span></div>
+          <h3 id="arrName" class="font-bold text-base leading-tight">--</h3>
+        </div>
+        <button onclick="closeArrivalModal()" class="text-white/80 text-2xl leading-none px-1">&times;</button>
+      </div>
+      <div class="p-4 space-y-3">
+        <div class="flex items-center justify-between text-xs text-gray-600">
+          <span id="arrZone" class="bg-blue-50 text-blue-700 font-bold px-2 py-0.5 rounded">--</span>
+          <a id="arrPhone" href="#" class="hidden text-emerald-700 font-bold"><i class="fa-solid fa-phone mr-1"></i><span></span></a>
+        </div>
+
+        <!-- Chi tiết phân loại hàng hóa -->
+        <div class="bg-amber-50 border border-amber-200 rounded-xl p-3">
+          <div class="text-[11px] font-bold text-amber-800 uppercase mb-1"><i class="fa-solid fa-boxes-stacked mr-1"></i>Đơn hàng / Chủng loại cần lấy:</div>
+          <div id="arrItems" class="text-sm text-gray-900 font-semibold whitespace-pre-line leading-relaxed">--</div>
+        </div>
+
+        <!-- Giá tiền cần thu -->
+        <div class="bg-emerald-50 border border-emerald-200 rounded-xl p-3 flex items-center justify-between">
+          <span class="text-xs font-bold text-emerald-800 uppercase"><i class="fa-solid fa-money-bill-wave mr-1"></i>Giá tiền:</span>
+          <span id="arrPrice" class="text-lg font-extrabold text-emerald-700">--</span>
+        </div>
+
+        <div id="arrFixedNoteWrap" class="hidden text-xs text-gray-600 italic bg-gray-50 p-2 rounded-lg border">
+          <i class="fa-solid fa-note-sticky text-amber-500 mr-1"></i><span id="arrFixedNote"></span>
+        </div>
+
+        <div class="flex gap-2 pt-1">
+          <button onclick="skipFromArrival()" class="bg-amber-500 text-white font-bold px-3 py-2.5 rounded-xl text-xs shadow">
+            <i class="fa-solid fa-forward mr-1"></i>Hẹn lại
+          </button>
+          <button onclick="confirmDeliveredFromArrival()" class="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2.5 rounded-xl text-sm shadow">
+            <i class="fa-solid fa-check mr-1"></i>Đã giao xong
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
   <div id="settingsModal" class="hidden fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
     <div class="bg-white rounded-2xl w-full max-w-sm p-5 space-y-3 shadow-2xl">
       <h3 class="font-bold text-lg text-gray-800">Cài đặt hệ thống</h3>
@@ -246,6 +289,66 @@
     let deliveredIds = new Set();
     let deliveryHistory = JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]');
     let tripNotes = JSON.parse(localStorage.getItem('shiproute_trip_notes') || '{}');
+    let tripOrders = JSON.parse(localStorage.getItem('shiproute_trip_orders') || '{}');
+    let arrivedShownIds = new Set(); // Tránh bật lặp lại nhiều lần cùng 1 điểm
+
+    function saveTripOrder(id, field, val) {
+      if (!tripOrders[id]) tripOrders[id] = { items: '', price: '' };
+      tripOrders[id][field] = val.trim();
+      localStorage.setItem('shiproute_trip_orders', JSON.stringify(tripOrders));
+      // Đồng bộ lại ghi chú ngắn để hiển thị trên thanh HUD
+      const parts = [];
+      if (tripOrders[id].items) parts.push(tripOrders[id].items.replace(/\n/g, ', '));
+      if (tripOrders[id].price) parts.push(tripOrders[id].price);
+      tripNotes[id] = parts.join(' | ');
+      localStorage.setItem('shiproute_trip_notes', JSON.stringify(tripNotes));
+      updateHud();
+    }
+
+    function showArrivalModal(loc) {
+      const idx = orderedRoute.findIndex(r => r.id === loc.id);
+      const order = tripOrders[loc.id] || { items: '', price: '' };
+      document.getElementById('arrOrder').innerText = idx !== -1 ? idx + 1 : 1;
+      document.getElementById('arrName').innerText = loc.name || '--';
+      document.getElementById('arrZone').innerText = loc.zone || 'Chưa phân loại';
+
+      const phoneEl = document.getElementById('arrPhone');
+      if (loc.phone) {
+        phoneEl.href = `tel:${loc.phone}`;
+        phoneEl.querySelector('span').innerText = loc.phone;
+        phoneEl.classList.remove('hidden');
+      } else {
+        phoneEl.classList.add('hidden');
+      }
+
+      document.getElementById('arrItems').innerText = order.items || tripNotes[loc.id] || 'Chưa ghi chú mặt hàng chuyến này.';
+      document.getElementById('arrPrice').innerText = order.price || 'Chưa nhập giá';
+
+      const fixedWrap = document.getElementById('arrFixedNoteWrap');
+      if (loc.note) {
+        document.getElementById('arrFixedNote').innerText = loc.note;
+        fixedWrap.classList.remove('hidden');
+      } else {
+        fixedWrap.classList.add('hidden');
+      }
+
+      document.getElementById('arrivalModal').classList.remove('hidden');
+      playSuccessBeep();
+    }
+
+    function closeArrivalModal() {
+      document.getElementById('arrivalModal').classList.add('hidden');
+    }
+
+    function confirmDeliveredFromArrival() {
+      closeArrivalModal();
+      markCurrentDelivered();
+    }
+
+    function skipFromArrival() {
+      closeArrivalModal();
+      skipCurrentStop();
+    }
 
     function saveTripNote(id, val) {
       tripNotes[id] = val.trim();
@@ -935,7 +1038,12 @@
                 </div>
                 ${loc.address ? `<div class="text-xs text-gray-500 mt-0.5">${loc.address}</div>` : ''}
                 ${loc.note ? `<div class="text-xs text-amber-600 mt-0.5"><i class="fa-solid fa-note-sticky mr-1"></i>${loc.note}</div>` : ''}
-                ${selectedIds.has(loc.id) ? `<input type="text" value="${(tripNotes[loc.id] || '').replace(/"/g, '&quot;')}" onchange="saveTripNote('${loc.id}', this.value)" placeholder="Ghi nhanh chuyến này: VD 250k - 2 thùng..." class="mt-1 w-full border border-amber-300 bg-amber-50 rounded px-2 py-0.5 text-[11px] text-amber-900" />` : ''}
+                ${selectedIds.has(loc.id) ? `
+                  <div class="mt-1.5 space-y-1 bg-amber-50/70 p-1.5 rounded-lg border border-amber-200">
+                    <textarea rows="2" onchange="saveTripOrder('${loc.id}', 'items', this.value)" placeholder="Chủng loại & SL (VD: Loại 1: 2, Loại 2: 3, Loại 3: 1)..." class="w-full border border-amber-300 bg-white rounded px-2 py-1 text-[11px] text-gray-900">${((tripOrders[loc.id]?.items) || '').replace(/</g, '&lt;')}</textarea>
+                    <input type="text" value="${((tripOrders[loc.id]?.price) || '').replace(/"/g, '&quot;')}" onchange="saveTripOrder('${loc.id}', 'price', this.value)" placeholder="Giá tiền cần thu (VD: 450.000đ hoặc Đã CK)..." class="w-full border border-emerald-300 bg-white rounded px-2 py-1 text-[11px] font-bold text-emerald-700" />
+                  </div>
+                ` : ''}
               </div>
               <div class="flex flex-col items-end gap-1.5">
                 <div class="flex gap-1">
@@ -979,6 +1087,9 @@
 
     function resetDelivered() {
       tripNotes = {};
+      tripOrders = {};
+      arrivedShownIds.clear();
+      localStorage.removeItem('shiproute_trip_orders');
       localStorage.removeItem('shiproute_trip_notes');
       locations.forEach(l => l.delivered = false);
       deliveredIds.clear();
@@ -1168,6 +1279,11 @@
         if (next) {
           const dist = Math.round(calcDistMeters(lat, lng, next.lat, next.lng));
           document.getElementById('nextStopDist').innerText = `Cách ${dist}m (Tự tích xanh khi ≤ ${geofenceRadius}m)`;
+          // Khi vào gần điểm (bán kính cài đặt hoặc <= 20m để kịp chuẩn bị hàng): bật bảng thông báo
+          if (dist <= Math.max(geofenceRadius, 20) && !arrivedShownIds.has(next.id)) {
+            arrivedShownIds.add(next.id);
+            showArrivalModal(next);
+          }
           if (dist <= geofenceRadius) {
             recordDelivery(next, 'auto');
             renderAll();
