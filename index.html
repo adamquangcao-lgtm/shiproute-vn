@@ -212,6 +212,29 @@
         <h3 id="modalTitle" class="font-bold text-base text-gray-800">Thêm điểm giao hàng</h3>
         <span id="gpsAccuracyBadge" class="hidden text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200"></span>
       </div>
+
+      <!-- Ô dán tọa độ / link Google Maps từ Zalo -->
+      <div class="p-2.5 bg-blue-50 border border-blue-200 rounded-lg space-y-1.5">
+        <label class="block text-[11px] font-bold text-blue-800">
+          📍 Dán tọa độ hoặc link Google Maps (từ Zalo)
+        </label>
+        <div class="flex gap-1.5">
+          <input
+            type="text"
+            id="quickCoordInput"
+            placeholder="VD: 20.8589, 106.6838 hoặc link..."
+            class="flex-1 text-xs px-2.5 py-1.5 rounded border border-blue-300 bg-white focus:outline-none focus:ring-1 focus:ring-blue-500"
+          />
+          <button
+            type="button"
+            onclick="applyPastedCoords()"
+            class="bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold px-3 py-1.5 rounded shrink-0"
+          >
+            Lấy vị trí
+          </button>
+        </div>
+      </div>
+
       <input id="inpName" type="text" placeholder="Tên cửa hàng / Khách hàng *" class="w-full border rounded-lg px-3 py-2 text-sm" />
       <input id="inpZone" type="text" list="zoneSuggestions" placeholder="Khu vực / Huyện / Xã * (VD: Vĩnh Bảo)" class="w-full border rounded-lg px-3 py-2 text-sm font-semibold text-blue-700" />
       <datalist id="zoneSuggestions"></datalist>
