@@ -873,13 +873,17 @@
         const toggleText = u.is_active ? 'Khóa' : 'Mở';
         const toggleColor = u.is_active ? 'bg-amber-100 text-amber-800' : 'bg-green-100 text-green-800';
 
-        // Nếu là Admin gốc (đầu não) -> chỉ hiện nhãn "Admin gốc", ẩn sạch nút Sửa/Khóa/Xóa
+        // Nếu là Admin gốc (đầu não) -> chỉ hiện nhãn "Đầu não", ẩn sạch nút Sửa/Khóa/Xóa
         const actionButtons = isRootAdmin
           ? `<span class="px-2 py-1 text-xs bg-purple-100 text-purple-700 rounded-md font-bold">🛡️ Đầu não</span>`
           : `
-            <div class="flex gap-1">
+            <div class="flex flex-wrap justify-end gap-1">
               <button onclick="adminEditUser('${u.id}', '${(u.full_name || '').replace(/'/g, "\\'")}', '${u.role}')"
                 class="px-2 py-1 text-xs bg-blue-50 text-blue-700 rounded-md font-semibold">Sửa</button>
+              <button onclick="adminChangeUserId('${u.id}', '${shortId}')"
+                class="px-2 py-1 text-xs bg-indigo-50 text-indigo-700 rounded-md font-semibold">Đổi ID</button>
+              <button onclick="adminResetPassword('${u.id}', '${shortId}')"
+                class="px-2 py-1 text-xs bg-purple-50 text-purple-700 rounded-md font-semibold">Đổi pass</button>
               <button onclick="adminToggleActive('${u.id}', ${u.is_active})"
                 class="px-2 py-1 text-xs ${toggleColor} rounded-md font-semibold">${toggleText}</button>
               <button onclick="adminDeleteUser('${u.id}', '${shortId}')"
@@ -955,6 +959,36 @@
       const { error } = await supabaseClient.rpc('admin_delete_user', { target_uid: id });
       if (error) return alert('Không xóa được: ' + error.message);
 
+      loadUsersList();
+    }
+    async function adminResetPassword(id, shortId) {
+      const newPass = prompt(`Nhập mật khẩu mới cho "${shortId}" (tối thiểu 6 ký tự):`);
+      if (newPass === null) return;
+      if (newPass.trim().length < 6) return alert('Mật khẩu mới phải từ 6 ký tự trở lên!');
+
+      const { error } = await supabaseClient.rpc('admin_reset_password', {
+        target_uid: id,
+        new_password: newPass.trim()
+      });
+
+      if (error) return alert('Không đổi được mật khẩu: ' + error.message);
+      alert(`Đã đổi mật khẩu thành công cho "${shortId}"!`);
+    }
+
+    async function adminChangeUserId(id, oldShortId) {
+      const newId = prompt(`Nhập User ID đăng nhập mới cho "${oldShortId}" (viết liền không dấu):`, oldShortId);
+      if (newId === null) return;
+      const cleanId = newId.trim().toLowerCase();
+      if (cleanId.length < 3) return alert('User ID mới phải từ 3 ký tự trở lên!');
+      if (cleanId === oldShortId) return;
+
+      const { error } = await supabaseClient.rpc('admin_change_user_id', {
+        target_uid: id,
+        new_user_id: cleanId
+      });
+
+      if (error) return alert('Không đổi được User ID: ' + error.message);
+      alert(`Đã đổi User ID thành "${cleanId}"! Nhân viên hãy đăng nhập bằng ID mới.`);
       loadUsersList();
     }
     // --- QUẢN LÝ CÔNG TY (CHỈ SUPER ADMIN) ---
