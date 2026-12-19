@@ -993,15 +993,17 @@
 
         return `
           <div class="border rounded-xl p-2.5 bg-white shadow-sm flex items-center justify-between gap-2">
-            <div onclick="openCompanyDetail('${c.id}', '${safeName}')" class="cursor-pointer flex-1">
-              <div class="font-bold text-gray-800">${c.name} <span class="text-xs font-normal text-gray-500">(${c.code})</span></div>
+            <div onclick="openCompanyDetail('${c.id}', '${safeName}')" class="cursor-pointer flex-1 min-w-0">
+              <div class="font-bold text-gray-800 truncate">${c.name} <span class="text-xs font-normal text-gray-500">(${c.code})</span></div>
               <div>${statusBadge}</div>
             </div>
-            <div class="flex gap-1.5">
+            <div class="flex gap-1 shrink-0">
+              <button onclick="superRenameCompany('${c.id}', '${safeName}')"
+                class="px-2 py-1 text-xs bg-blue-50 text-blue-700 rounded-md font-semibold">Sửa</button>
               <button onclick="openCompanyDetail('${c.id}', '${safeName}')"
-                class="px-2.5 py-1 text-xs bg-indigo-100 text-indigo-700 rounded-md font-semibold">Chi tiết</button>
+                class="px-2 py-1 text-xs bg-indigo-100 text-indigo-700 rounded-md font-semibold">Chi tiết</button>
               <button onclick="superToggleCompany('${c.id}', ${!c.is_active})"
-                class="px-2.5 py-1 text-xs ${toggleColor} rounded-md font-semibold">${toggleText}</button>
+                class="px-2 py-1 text-xs ${toggleColor} rounded-md font-semibold">${toggleText}</button>
             </div>
           </div>
         `;
@@ -1048,7 +1050,18 @@
       if (error) return alert('Lỗi cập nhật: ' + error.message);
       loadCompaniesList();
     }
+    async function superRenameCompany(compId, oldName) {
+      const newName = prompt('Nhập tên công ty mới:', oldName);
+      if (newName === null || !newName.trim() || newName.trim() === oldName) return;
 
+      const { error } = await supabaseClient.rpc('super_admin_update_company', {
+        p_company_id: compId,
+        p_name: newName.trim()
+      });
+
+      if (error) return alert('Lỗi đổi tên công ty: ' + error.message);
+      loadCompaniesList();
+    }
     async function superResetPassword(uid, shortId) {
       const newPass = prompt(`Nhập mật khẩu mới cho tài khoản "${shortId}" (tối thiểu 6 ký tự):`);
       if (newPass === null) return;
