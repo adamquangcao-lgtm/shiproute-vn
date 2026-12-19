@@ -287,6 +287,9 @@
         class="hidden w-full mb-2 bg-indigo-50 text-indigo-700 border border-indigo-200 font-semibold py-2 rounded-lg text-sm">
         👥 Quản lý nhân sự (Thêm / Sửa / Xóa)
       </button>
+      <button onclick="clearMapCache()" class="w-full bg-sky-50 text-sky-700 border border-sky-200 py-2 rounded-lg font-semibold text-xs">
+        <i class="fa-solid fa-map mr-1"></i>Cập nhật bản đồ mới (Xóa cache)
+      </button>
       <button onclick="handleLogout()" class="w-full bg-red-50 text-red-600 border border-red-200 py-2 rounded-lg font-semibold text-xs">
         <i class="fa-solid fa-right-from-bracket mr-1"></i>Đăng xuất tài khoản
       </button>
@@ -2109,6 +2112,27 @@
 
     initMap();
     applyRolePermissions();
+    // Đăng ký bộ nhớ đệm bản đồ offline (Service Worker)
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+      navigator.serviceWorker.addEventListener('message', (e) => {
+        if (e.data === 'MAP_CACHE_CLEARED') {
+          alert('Đã xóa bản đồ cũ! Đang tải lại bản đồ mới nhất...');
+          location.reload();
+        }
+      });
+    }
+
+    async function clearMapCache() {
+      if (!confirm('Xóa bộ nhớ đệm bản đồ cũ để tải lại dữ liệu OpenStreetMap mới nhất?')) return;
+      if (navigator.serviceWorker && navigator.serviceWorker.controller) {
+        navigator.serviceWorker.controller.postMessage('CLEAR_MAP_CACHE');
+      } else if ('caches' in window) {
+        await caches.delete('shiproute-osm-tiles-v1');
+        alert('Đã xóa bản đồ cũ! Đang tải lại...');
+        location.reload();
+      }
+    }
   </script>
 </body>
 </html>
