@@ -2,6 +2,7 @@
 <html lang="vi">
 <head>
   <meta charset="UTF-8" />
+  <meta name="referrer" content="strict-origin-when-cross-origin">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>ShipRoute VN - Giao hàng thông minh</title>
   <!-- Biểu tượng App cho iPhone & Android -->
@@ -688,8 +689,9 @@
     function initMap() {
       document.getElementById('radiusLabel').innerText = geofenceRadius;
       map = L.map('map', { tap: false, zoomControl: false }).setView([20.8589, 106.6838], 13);
-      L.tileLayer('https://{s}.tile.openstreetmap.fr/hot/{z}/{x}/{y}.png', {
-        maxZoom: 20,
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        maxZoom: 21,
+        maxNativeZoom: 19,
         attribution: '© OpenStreetMap',
         updateWhenIdle: true,
         updateWhenZooming: false,
