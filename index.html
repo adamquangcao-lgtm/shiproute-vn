@@ -278,6 +278,10 @@
         <input id="cfgRadius" type="number" value="5" class="w-full border rounded-lg px-3 py-2 text-xs mt-1" />
         <p class="text-[10px] text-gray-400 mt-1">Gợi ý: 5m chuẩn xác nhưng phụ thuộc sóng GPS; nếu đi nhanh có thể để 10–15m.</p>
       </div>
+      <button id="btnManageCompanies" onclick="openCompanyManager()"
+        class="hidden w-full mb-2 bg-purple-600 text-white font-semibold py-2 rounded-lg text-sm">
+        🏢 Quản lý công ty (Super Admin)
+      </button>
       <button id="btnManageUsers" onclick="openUserManager()"
         class="hidden w-full mb-2 bg-indigo-50 text-indigo-700 border border-indigo-200 font-semibold py-2 rounded-lg text-sm">
         👥 Quản lý nhân sự (Thêm / Sửa / Xóa)
@@ -328,9 +332,49 @@
           </div>
         </div>
       </div>
-
+      
       <div class="p-3 border-t bg-gray-50">
         <button onclick="closeUserManager()" class="w-full bg-gray-200 text-gray-800 font-semibold py-2 rounded-lg text-sm">Đóng</button>
+      </div>
+    </div>
+  </div>
+  <!-- MODAL QUẢN LÝ CÔNG TY (CHỈ SUPER ADMIN) -->
+  <div id="companyManagerModal" class="hidden fixed inset-0 bg-black/50 z-[9999] flex items-center justify-center p-3">
+    <div class="bg-white w-full max-w-md rounded-2xl shadow-xl overflow-hidden max-h-[90vh] flex flex-col">
+      <div class="px-4 py-3 bg-purple-700 text-white flex items-center justify-between">
+        <h3 class="font-bold text-base">🏢 Quản lý hệ thống công ty</h3>
+        <button onclick="closeCompanyManager()" class="text-white text-xl leading-none">&times;</button>
+      </div>
+
+      <div class="p-4 overflow-y-auto flex-1 space-y-4">
+        <!-- Form tạo công ty mới -->
+        <div class="bg-purple-50 border border-purple-200 rounded-xl p-3 space-y-2">
+          <div class="text-xs font-bold text-purple-800 uppercase">Thêm công ty mới</div>
+          <div class="grid grid-cols-2 gap-2">
+            <input id="newCompCode" type="text" placeholder="Mã cty (vd: minhphat)" class="border rounded-lg px-2.5 py-1.5 text-sm" />
+            <input id="newCompName" type="text" placeholder="Tên công ty" class="border rounded-lg px-2.5 py-1.5 text-sm" />
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <input id="newCompAdminId" type="text" placeholder="ID Admin (vd: admin_mp)" class="border rounded-lg px-2.5 py-1.5 text-sm" />
+            <input id="newCompAdminPass" type="text" placeholder="Mật khẩu (>= 6 ký tự)" class="border rounded-lg px-2.5 py-1.5 text-sm" />
+          </div>
+          <input id="newCompAdminName" type="text" placeholder="Tên Giám đốc / Quản lý" class="w-full border rounded-lg px-2.5 py-1.5 text-sm" />
+          <button onclick="superCreateCompany()" class="w-full bg-purple-600 text-white font-semibold py-2 rounded-lg text-sm">
+            + Tạo công ty & Cấp Admin
+          </button>
+        </div>
+
+        <!-- Danh sách các công ty -->
+        <div>
+          <div class="text-xs font-bold text-gray-700 uppercase mb-2">Danh sách công ty đang quản lý</div>
+          <div id="companyListContainer" class="space-y-2 text-sm">
+            <div class="text-gray-400 text-center py-4">Đang tải...</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="p-3 border-t bg-gray-50">
+        <button onclick="closeCompanyManager()" class="w-full bg-gray-200 text-gray-800 font-semibold py-2 rounded-lg text-sm">Đóng</button>
       </div>
     </div>
   </div>
@@ -872,6 +916,106 @@
       if (error) return alert('Không xóa được: ' + error.message);
 
       loadUsersList();
+    }
+    // --- QUẢN LÝ CÔNG TY (CHỈ SUPER ADMIN) ---
+    function openCompanyManager() {
+      if (userRole !== 'super_admin') return;
+      closeSettings();
+      document.getElementById('companyManagerModal').classList.remove('hidden');
+      loadCompaniesList();
+    }
+
+    function closeCompanyManager() {
+      document.getElementById('companyManagerModal').classList.add('hidden');
+    }
+
+    async function loadCompaniesList() {
+      const container = document.getElementById('companyListContainer');
+      container.innerHTML = '<div class="text-gray-400 text-center py-3">Đang tải...</div>';
+
+      const { data: comps, error } = await supabaseClient
+        .from('companies')
+        .select('*')
+        .order('created_at', { ascending: true });
+
+      if (error || !comps) {
+        container.innerHTML = `<div class="text-red-500 text-xs">Lỗi tải danh sách: ${error ? error.message : 'Không rõ'}</div>`;
+        return;
+      }
+
+      container.innerHTML = comps.map(c => {
+        const statusBadge = c.is_active
+          ? '<span class="text-green-600 font-semibold text-xs">● Đang hoạt động</span>'
+          : '<span class="text-red-600 font-semibold text-xs">● Đã khóa</span>';
+        const toggleText = c.is_active ? 'Khóa' : 'Mở lại';
+        const toggleColor = c.is_active ? 'bg-amber-100 text-amber-800' : 'bg-green-100 text-green-800';
+
+        return `
+          <div class="border rounded-xl p-2.5 bg-white shadow-sm flex items-center justify-between gap-2">
+            <div>
+              <div class="font-bold text-gray-800">${c.name} <span class="text-xs font-normal text-gray-500">(${c.code})</span></div>
+              <div>${statusBadge}</div>
+            </div>
+            <button onclick="superToggleCompany('${c.id}', ${!c.is_active})"
+              class="px-2.5 py-1 text-xs ${toggleColor} rounded-md font-semibold">${toggleText}</button>
+          </div>
+        `;
+      }).join('');
+    }
+
+    async function superCreateCompany() {
+      const code = document.getElementById('newCompCode').value.trim();
+      const name = document.getElementById('newCompName').value.trim();
+      const adminId = document.getElementById('newCompAdminId').value.trim();
+      const adminPass = document.getElementById('newCompAdminPass').value.trim();
+      const adminName = document.getElementById('newCompAdminName').value.trim();
+
+      if (!code || !name || !adminId || !adminPass || !adminName) {
+        return alert('Vui lòng nhập đầy đủ thông tin công ty và tài khoản Admin!');
+      }
+      if (adminPass.length < 6) return alert('Mật khẩu phải từ 6 ký tự trở lên!');
+
+      const { error } = await supabaseClient.rpc('super_admin_create_company', {
+        p_code: code,
+        p_name: name,
+        p_admin_id: adminId,
+        p_admin_pass: adminPass,
+        p_admin_name: adminName
+      });
+
+      if (error) return alert('Lỗi tạo công ty: ' + error.message);
+
+      alert(`Đã tạo thành công "${name}" với Admin "${adminId}"!`);
+      ['newCompCode', 'newCompName', 'newCompAdminId', 'newCompAdminPass', 'newCompAdminName']
+        .forEach(id => document.getElementById(id).value = '');
+      loadCompaniesList();
+    }
+
+    async function superToggleCompany(compId, newActive) {
+      const action = newActive ? 'MỞ LẠI' : 'TẠM KHÓA';
+      if (!confirm(`Bạn chắc chắn muốn ${action} công ty này?`)) return;
+
+      const { error } = await supabaseClient.rpc('super_admin_toggle_company', {
+        p_company_id: compId,
+        p_is_active: newActive
+      });
+
+      if (error) return alert('Lỗi cập nhật: ' + error.message);
+      loadCompaniesList();
+    }
+
+    async function superResetPassword(uid, shortId) {
+      const newPass = prompt(`Nhập mật khẩu mới cho tài khoản "${shortId}" (tối thiểu 6 ký tự):`);
+      if (newPass === null) return;
+      if (newPass.trim().length < 6) return alert('Mật khẩu mới phải từ 6 ký tự trở lên!');
+
+      const { error } = await supabaseClient.rpc('super_admin_reset_password', {
+        target_uid: uid,
+        new_password: newPass.trim()
+      });
+
+      if (error) return alert('Lỗi cấp lại mật khẩu: ' + error.message);
+      alert(`Đã đổi mật khẩu thành công cho "${shortId}"!`);
     }
     // --- THEO DÕI VỊ TRÍ TÀI XẾ & SALE THỜI GIAN THỰC (CHỈ ADMIN XEM) ---
     let staffMarkers = {}; // Lưu các biểu tượng trên bản đồ của Admin
@@ -1728,13 +1872,16 @@
       
       // Hiển thị tên vai trò tiếng Việt cố định (không cho sửa)
       const roleLabels = {
+        super_admin: 'Chủ hệ thống (Super Admin)',
         admin: 'Quản lý',
         driver: 'Tài xế',
         sale: 'Nhân viên Sale'
       };
       const roleDisplayEl = document.getElementById('cfgRoleDisplay');
+      const btnComp = document.getElementById('btnManageCompanies');
+      if (btnComp) btnComp.classList.toggle('hidden', userRole !== 'super_admin');
       const btnUsers = document.getElementById('btnManageUsers');
-      if (btnUsers) btnUsers.classList.toggle('hidden', userRole !== 'admin');
+      if (btnUsers) btnUsers.classList.toggle('hidden', userRole !== 'admin' && userRole !== 'super_admin');
       if (roleDisplayEl) {
         roleDisplayEl.value = roleLabels[userRole] || userRole;
       }
