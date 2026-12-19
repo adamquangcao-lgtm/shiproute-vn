@@ -769,15 +769,23 @@
 
       const { data: profile, error } = await supabaseClient
         .from('profiles')
-        .select('full_name, role, is_active')
+        .select('full_name, role, is_active, companies(is_active, name)')
         .eq('id', session.user.id)
         .single();
 
-      if (error || !profile || !profile.is_active) {
+      const isCompanyActive = profile?.role === 'super_admin' || (profile?.companies ? profile.companies.is_active : true);
+
+      if (error || !profile || !profile.is_active || !isCompanyActive) {
         await supabaseClient.auth.signOut();
         document.getElementById('authScreen').classList.remove('hidden');
         const errEl = document.getElementById('loginError');
-        errEl.innerText = error ? ('Lỗi DB: ' + error.message) : 'Không tìm thấy hồ sơ hoặc is_active = false';
+        if (!error && profile && !isCompanyActive) {
+          errEl.innerText = 'Công ty của bạn đang tạm khóa. Vui lòng liên hệ quản trị viên!';
+        } else if (!error && profile && !profile.is_active) {
+          errEl.innerText = 'Tài khoản của bạn đã bị khóa.';
+        } else {
+          errEl.innerText = error ? ('Lỗi DB: ' + error.message) : 'Không tìm thấy hồ sơ hợp lệ.';
+        }
         errEl.classList.remove('hidden');
         return;
       }
