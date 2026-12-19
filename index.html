@@ -688,10 +688,10 @@
     function initMap() {
       document.getElementById('radiusLabel').innerText = geofenceRadius;
       map = L.map('map', { tap: false, zoomControl: false }).setView([20.8589, 106.6838], 13);
-      L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
-        subdomains: 'abcd',
+      L.tileLayer('https://mt{s}.google.com/vt/lyrs=m&x={x}&y={y}&z={z}', {
+        subdomains: ['0', '1', '2', '3'],
         maxZoom: 20,
-        attribution: '© OpenStreetMap © CARTO'
+        attribution: '© Google Maps'
       }).addTo(map);
       markerGroup = L.layerGroup().addTo(map);
 
