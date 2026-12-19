@@ -692,13 +692,14 @@
     function initMap() {
       document.getElementById('radiusLabel').innerText = geofenceRadius;
       map = L.map('map', { tap: false, zoomControl: false }).setView([20.8589, 106.6838], 13);
-      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      L.tileLayer('https://{s}.tile.openstreetmap.fr/hot/{z}/{x}/{y}.png', {
         maxZoom: 21,
         maxNativeZoom: 19,
         attribution: '© OpenStreetMap',
         updateWhenIdle: true,
         updateWhenZooming: false,
-        keepBuffer: 4
+        keepBuffer: 4,
+        detectRetina: false
       }).addTo(map);
       markerGroup = L.layerGroup().addTo(map);
 
