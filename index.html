@@ -265,14 +265,6 @@
     <div class="bg-white rounded-2xl w-full max-w-sm p-5 space-y-3 shadow-2xl">
       <h3 class="font-bold text-lg text-gray-800">Cài đặt hệ thống</h3>
       <div>
-        <label class="text-xs font-semibold text-gray-600">Supabase Project URL</label>
-        <input id="cfgSupaUrl" type="text" placeholder="https://xxxxx.supabase.co" class="w-full border rounded-lg px-3 py-2 text-xs mt-1" />
-      </div>
-      <div>
-        <label class="text-xs font-semibold text-gray-600">Supabase Publishable / anon key</label>
-        <input id="cfgSupaKey" type="password" placeholder="sb_publishable_... hoặc eyJ..." class="w-full border rounded-lg px-3 py-2 text-xs mt-1" />
-      </div>
-      <div>
         <label class="text-xs font-semibold text-gray-600">Vai trò trên máy này</label>
         <input id="cfgRoleDisplay" type="text" readonly
           class="w-full border rounded-lg px-3 py-2 text-sm mt-1 bg-gray-100 text-gray-700 font-semibold cursor-not-allowed" />
@@ -1732,8 +1724,6 @@
     }
 
     function openSettings() {
-      document.getElementById('cfgSupaUrl').value = localStorage.getItem('cfg_supa_url') || '';
-      document.getElementById('cfgSupaKey').value = localStorage.getItem('cfg_supa_key') || '';
       document.getElementById('cfgRadius').value = geofenceRadius;
       
       // Hiển thị tên vai trò tiếng Việt cố định (không cho sửa)
@@ -1756,8 +1746,6 @@
     function closeSettings() { document.getElementById('settingsModal').classList.add('hidden'); }
 
     function saveSettings() {
-      localStorage.setItem('cfg_supa_url', document.getElementById('cfgSupaUrl').value.trim());
-      localStorage.setItem('cfg_supa_key', document.getElementById('cfgSupaKey').value.trim());
       localStorage.setItem('cfg_radius', document.getElementById('cfgRadius').value.trim() || '5');
       localStorage.setItem('cfg_user_name', document.getElementById('cfgUserName').value.trim());
       location.reload();
