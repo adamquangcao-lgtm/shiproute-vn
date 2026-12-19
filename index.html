@@ -15,6 +15,7 @@
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <style>
     html, body { margin: 0; padding: 0; height: 100%; overflow: hidden; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
     #map { height: 100%; width: 100%; z-index: 1; }
@@ -148,7 +149,19 @@
         </div>
         <button onclick="togglePanel()" class="text-gray-500 text-2xl px-2 leading-none">&times;</button>
       </div>
+      <div class="p-3 bg-white rounded-xl border border-slate-200 shadow-sm space-y-2.5">
+  <label class="flex items-center justify-center gap-2 w-full bg-emerald-600 hover:bg-emerald-700 text-white py-2.5 px-3 rounded-lg font-bold text-sm cursor-pointer transition">
+    <i class="fa-solid fa-file-excel"></i>
+    <span>Import Excel tự động (không cần chỉnh tay)</span>
+    <input type="file" id="smartExcelInput" accept=".xlsx,.xls,.csv" class="hidden" onchange="handleSmartExcelImport(event)" />
+  </label>
 
+  <!-- Danh sách từng cửa hàng đã gom nhóm -->
+  <div id="importedStoresList" class="hidden space-y-2 max-h-64 overflow-y-auto pr-1"></div>
+
+  <!-- Bảng tổng hợp cuối cùng (chia theo chủng loại cho kho bốc hàng) -->
+  <div id="importedGrandSummary" class="hidden bg-slate-50 border border-slate-200 rounded-lg p-3 text-xs space-y-1.5"></div>
+</div>
       <div id="zoneFilterBar" class="px-3 py-2 bg-gray-50 border-b flex gap-1.5 overflow-x-auto no-scrollbar"></div>
 
       <div class="px-3 py-2 border-b">
@@ -2133,6 +2146,264 @@
         alert('Đã xóa bản đồ cũ! Đang tải lại...');
         location.reload();
       }
+    }
+    // 1. Hàm chuẩn hóa chuỗi (bỏ dấu tiếng Việt, viết thường, xóa khoảng trắng thừa)
+    function normalizeText(str) {
+      return String(str || '')
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/đ/g, 'd')
+        .replace(/[^a-z0-9\s]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+    }
+
+    // 2. Hàm chuyển chuỗi tiền/số bất kỳ (VD: "1.200.000 đ", "500,000") thành số chuẩn
+    function parseSmartNumber(val) {
+      if (typeof val === 'number') return isNaN(val) ? 0 : val;
+      if (!val) return 0;
+      const cleaned = String(val)
+        .replace(/[^\d.,-]/g, '')
+        .replace(/\.(?=\d{3}(\D|$))/g, '') // xóa dấu chấm phân cách nghìn kiểu VN
+        .replace(/,/g, '');
+      const num = parseFloat(cleaned);
+      return isNaN(num) ? 0 : num;
+    }
+
+    // 3. Từ điển đồng nghĩa để tự nhận diện cột
+    const COLUMN_PATTERNS = {
+      customer: ['khach hang', 'ten kh', 'cua hang', 'dai ly', 'diem giao', 'nguoi nhan', 'ten diem', 'shop', 'customer', 'store', 'ten cua hang'],
+      product:  ['chung loai', 'mat hang', 'san pham', 'ten hang', 'loai hang', 'hang hoa', 'ten sp', 'item', 'product', 'sku', 'loai'],
+      qty:      ['so luong', 'sl', 'thung', 'chai', 'cai', 'hop', 'goi', 'qty', 'quantity'],
+      price:    ['don gia', 'gia tien', 'gia ban', 'gia', 'price', 'unit price'],
+      discount: ['khuyen mai', 'km', 'chiet khau', 'ck', 'giam gia', 'voucher', 'discount'],
+      total:    ['tong tien', 'thanh tien', 'thanh toan', 'phai thu', 'tong cong', 'total', 'amount']
+    };
+
+    // 4. Tự dò dòng tiêu đề thật (trong 15 dòng đầu) và ánh xạ chỉ số cột
+    function autoDetectHeaderAndColumns(matrix) {
+      let bestRowIdx = -1;
+      let bestScore = 0;
+      let bestMap = {};
+
+      const maxScan = Math.min(15, matrix.length);
+      for (let r = 0; r < maxScan; r++) {
+        const row = matrix[r] || [];
+        let score = 0;
+        const map = {};
+
+        row.forEach((cell, cIdx) => {
+          const norm = normalizeText(cell);
+          if (!norm) return;
+
+          for (const [key, keywords] of Object.entries(COLUMN_PATTERNS)) {
+            if (map[key] !== undefined) continue;
+            if (keywords.some(kw => norm === kw || norm.includes(kw))) {
+              map[key] = cIdx;
+              score += 1;
+              break;
+            }
+          }
+        });
+
+        if (score > bestScore) {
+          bestScore = score;
+          bestRowIdx = r;
+          bestMap = map;
+        }
+      }
+
+      return { headerRowIdx: bestRowIdx, colMap: bestMap, score: bestScore };
+    }
+
+    // 5. Hàm xử lý chính khi người dùng chọn file Excel
+    async function handleSmartExcelImport(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = async (e) => {
+        try {
+          const data = new Uint8Array(e.target.result);
+          const workbook = XLSX.read(data, { type: 'array' });
+          const sheet = workbook.Sheets[workbook.SheetNames[0]];
+          const matrix = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' });
+
+          if (!matrix.length) {
+            alert('File Excel trống!');
+            return;
+          }
+
+          const { headerRowIdx, colMap, score } = autoDetectHeaderAndColumns(matrix);
+          if (headerRowIdx === -1 || score < 2) {
+            alert('Không tự nhận diện được tiêu đề cột (file quá khác lạ). Sau này có thể nâng cấp Cấp độ 2 (AI) để đọc file này!');
+            return;
+          }
+
+          // Lấy danh sách ghim hiện có trên bản đồ để so khớp tọa độ
+          const { data: { session } } = await supabaseClient.auth.getSession();
+          const { data: profile } = await supabaseClient
+            .from('profiles')
+            .select('company_id')
+            .eq('id', session.user.id)
+            .single();
+
+          const { data: existingLocations } = await supabaseClient
+            .from('locations')
+            .select('id, name, lat, lng')
+            .eq('company_id', profile.company_id);
+
+          const locLookup = {};
+          (existingLocations || []).forEach(loc => {
+            locLookup[normalizeText(loc.name)] = loc;
+          });
+
+          // Gom đơn theo từng cửa hàng
+          const storesMap = {};
+          const junkKeywords = ['tong cong', 'cong', 'total', 'tong tien', 'tong so'];
+
+          for (let r = headerRowIdx + 1; r < matrix.length; r++) {
+            const row = matrix[r] || [];
+            const rawCustomer = colMap.customer !== undefined ? String(row[colMap.customer] || '').trim() : '';
+            const rawProduct = colMap.product !== undefined ? String(row[colMap.product] || '').trim() : 'Hàng hóa';
+            const qty = colMap.qty !== undefined ? parseSmartNumber(row[colMap.qty]) : 1;
+            const price = colMap.price !== undefined ? parseSmartNumber(row[colMap.price]) : 0;
+            const discount = colMap.discount !== undefined ? parseSmartNumber(row[colMap.discount]) : 0;
+            let total = colMap.total !== undefined ? parseSmartNumber(row[colMap.total]) : (qty * price - discount);
+
+            // Bỏ qua dòng trống hoặc dòng tổng cộng rác ở cuối file Excel
+            if (!rawCustomer && !rawProduct) continue;
+            const normCust = normalizeText(rawCustomer);
+            const normProd = normalizeText(rawProduct);
+            if (junkKeywords.some(jk => normCust === jk || normCust.startsWith(jk + ' '))) continue;
+            if (!rawCustomer) continue; // bỏ dòng không có tên cửa hàng
+
+            if (!total && (qty * price > 0)) {
+              total = qty * price - discount;
+            }
+
+            if (!storesMap[normCust]) {
+              const matchedLoc = locLookup[normCust] || null;
+              storesMap[normCust] = {
+                company_id: profile.company_id,
+                location_id: matchedLoc ? matchedLoc.id : null,
+                customer_name: rawCustomer,
+                hasCoords: !!matchedLoc,
+                items: [],
+                total_qty: 0,
+                total_discount: 0,
+                total_amount: 0
+              };
+            }
+
+            storesMap[normCust].items.push({
+              type: rawProduct || 'Khác',
+              qty: qty || 1,
+              price,
+              discount,
+              total
+            });
+            storesMap[normCust].total_qty += (qty || 1);
+            storesMap[normCust].total_discount += discount;
+            storesMap[normCust].total_amount += total;
+          }
+
+          const groupedOrders = Object.values(storesMap);
+          if (!groupedOrders.length) {
+            alert('Không lọc được đơn hàng hợp lệ nào từ file Excel!');
+            return;
+          }
+
+          // Đẩy toàn bộ đơn đã gom nhóm lên bảng orders trên Supabase
+          const dbPayload = groupedOrders.map(s => ({
+            company_id: s.company_id,
+            location_id: s.location_id,
+            customer_name: s.customer_name,
+            items: s.items,
+            total_qty: s.total_qty,
+            total_discount: s.total_discount,
+            total_amount: s.total_amount
+          }));
+
+          const { error } = await supabaseClient.from('orders').insert(dbPayload);
+          if (error) {
+            alert('Lỗi lưu đơn hàng vào Supabase: ' + error.message);
+            return;
+          }
+
+          // Hiển thị kết quả từng cửa hàng + bảng tổng hợp chủng loại cuối cùng
+          renderSmartOrderResults(groupedOrders);
+          event.target.value = '';
+        } catch (err) {
+          alert('Lỗi đọc file Excel: ' + err.message);
+        }
+      };
+      reader.readAsArrayBuffer(file);
+    }
+
+    // 6. Vẽ danh sách từng cửa hàng và bảng Tổng theo chủng loại
+    function renderSmartOrderResults(orders) {
+      const listEl = document.getElementById('importedStoresList');
+      const sumEl = document.getElementById('importedGrandSummary');
+      listEl.classList.remove('hidden');
+      sumEl.classList.remove('hidden');
+
+      let grandQty = 0;
+      let grandDiscount = 0;
+      let grandAmount = 0;
+      const byCategory = {};
+
+      listEl.innerHTML = orders.map(o => {
+        grandQty += o.total_qty;
+        grandDiscount += o.total_discount;
+        grandAmount += o.total_amount;
+
+        const itemsHtml = o.items.map(it => {
+          byCategory[it.type] = (byCategory[it.type] || 0) + it.qty;
+          return `<div class="flex justify-between text-[11px] text-slate-600">
+            <span>• ${it.type} <b>(x${it.qty})</b>${it.discount > 0 ? ` <span class="text-orange-600">-KM ${it.discount.toLocaleString('vi-VN')}đ</span>` : ''}</span>
+            <span class="font-medium">${it.total.toLocaleString('vi-VN')}đ</span>
+          </div>`;
+        }).join('');
+
+        const badge = o.hasCoords
+          ? `<span class="text-[10px] bg-emerald-100 text-emerald-700 px-1.5 py-0.5 rounded font-semibold">✓ Đã có ghim</span>`
+          : `<span class="text-[10px] bg-amber-100 text-amber-700 px-1.5 py-0.5 rounded font-semibold">⚠️ Chưa có tọa độ</span>`;
+
+        return `
+          <div class="p-2.5 rounded-lg border border-slate-200 bg-slate-50/70 space-y-1">
+            <div class="flex items-center justify-between gap-2">
+              <div class="font-bold text-slate-800 text-xs truncate">${o.customer_name}</div>
+              ${badge}
+            </div>
+            <div class="space-y-0.5 pl-1 border-l-2 border-slate-200">${itemsHtml}</div>
+            <div class="flex justify-between pt-1 border-t border-slate-200 text-xs font-bold text-slate-800">
+              <span>Tổng SL: ${o.total_qty}</span>
+              <span class="text-emerald-700">${o.total_amount.toLocaleString('vi-VN')} đ</span>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      const catSummaryHtml = Object.entries(byCategory)
+        .map(([cat, qty]) => `<div class="flex justify-between"><span>• ${cat}</span><b class="text-slate-800">${qty}</b></div>`)
+        .join('');
+
+      sumEl.innerHTML = `
+        <div class="font-bold text-slate-800 border-b border-slate-200 pb-1">
+          📊 TỔNG HỢP CUỐI CÙNG (${orders.length} cửa hàng)
+        </div>
+        <div class="space-y-0.5 pt-0.5">
+          <div class="font-semibold text-slate-700">Tổng theo từng chủng loại:</div>
+          ${catSummaryHtml}
+        </div>
+        <div class="border-t border-slate-200 pt-1.5 space-y-0.5">
+          <div class="flex justify-between"><span>Tổng số lượng tất cả:</span><b>${grandQty}</b></div>
+          <div class="flex justify-between"><span>Tổng khuyến mãi:</span><b class="text-orange-600">${grandDiscount.toLocaleString('vi-VN')} đ</b></div>
+          <div class="flex justify-between text-sm"><span>Tổng thanh toán:</span><b class="text-emerald-700">${grandAmount.toLocaleString('vi-VN')} đ</b></div>
+        </div>
+      `;
     }
   </script>
 </body>
